@@ -1,0 +1,3 @@
+2026-12-06 21:53:00,247 INFO __main__: classified 625 of 625 rows, Malicious 0; kernel == python on 625; wrote /lab4/outputs/live_csv/lab4_live_DT.csv
+2026-12-06 21:53:00,901 INFO __main__: classified 625 of 625 rows, Malicious 0; kernel == python on 625; wrote /lab4/outputs/live_csv/lab4_live_XGB.csv
+2026-12-06 21:53:01,585 INFO __main__: classified 625 of 625 rows, Malicious 0; kernel == python on 625; wrote /lab4/outputs/live_csv/lab4_live_ALL.csv

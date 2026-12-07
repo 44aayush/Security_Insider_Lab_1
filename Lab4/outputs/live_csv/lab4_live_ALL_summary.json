@@ -1,0 +1,23 @@
+{
+ "csv": "/data/input.csv",
+ "sha256": "958aaebba8637b33dab82ea536f00fd46aebfeb14b478c4f2cafb7c8e9ec9ae0",
+ "rows_read": 625,
+ "rows_classified": 625,
+ "rows_skipped": 0,
+ "model": "ALL",
+ "kernel_python_agreement": 1.0,
+ "counts": {
+  "DT": {
+   "Normal": 625,
+   "Malicious": 0
+  },
+  "XGB": {
+   "Normal": 625,
+   "Malicious": 0
+  },
+  "final": {
+   "Normal": 625,
+   "Malicious": 0
+  }
+ }
+}

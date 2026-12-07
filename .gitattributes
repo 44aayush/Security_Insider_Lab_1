@@ -1,0 +1,4 @@
+Lab3/Friday-WorkingHours-Afternoon-DDos.csv filter=lfs diff=lfs merge=lfs -text
+Lab2/task1_lab2.pcapng filter=lfs diff=lfs merge=lfs -text
+Lab2/task2_lab2.pcap_Flow.csv filter=lfs diff=lfs merge=lfs -text
+Lab4/Friday-WorkingHours-Afternoon-DDos.csv filter=lfs diff=lfs merge=lfs -text

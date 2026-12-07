@@ -1,0 +1,35 @@
+% !TeX encoding = UTF-8
+\chapter{Reproduction}\label{app:repro}
+
+All commands run from \texttt{Lab4/}. The repository contains the complete step-by-step instructions; \texttt{bash run.sh} runs training, build and kernel tests in one go.
+
+\begin{lstlisting}[style=bashsh]
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python script/train.py          # clean, split, depth selection, train, export, parity
+.venv/bin/pytest -m "not kernel and not docker" -q
+make -C xdp && docker compose build ids
+docker run --rm --privileged -v "$PWD/models:/lab4/models:ro" lab4-ids:latest \
+    python3 -m pytest tests/test_kernel.py -m kernel -q
+docker compose up -d && bash docker/task4_check.sh
+docker compose exec ids python3 script/agent.py --iface ext0 --model ALL --timespan 30
+sudo bash xdp_tools/task1_demo.sh 2>&1 | tee xdp_tools/logs/task1_demo.log
+\end{lstlisting}
+
+The web interface opens at \texttt{http://172.28.0.2:8080} on the host. The kernel-proof screenshots (Section~\ref{sec:proof}) run \texttt{agent.py --model ALL --timespan 120 --replay 60} and, in a second terminal, \texttt{docker compose exec ids bpftool net show dev ext0}, \texttt{bpftool prog show name xdp\_ids}, and \texttt{bpftool map lookup} or \texttt{map dump pinned /sys/fs/bpf/lab4/ext0/maps/<map>} for \texttt{config}, \texttt{nodes} and \texttt{blocklist}.
+
+\paragraph{Live capture through CICFlowMeter (Section~\ref{sec:livecsv}).} The first command is a host prerequisite after every reboot. \texttt{\$CFM} is the path of the CICFlowMeter V4 build and \texttt{\$JNETPCAP} the directory \texttt{jnetpcap-1.4.r1425} of its sources.
+
+\begin{lstlisting}[style=bashsh]
+sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
+docker compose up -d --build
+BR=br-$(docker network inspect lab4_front -f '{{.Id}}' | cut -c1-12); echo "$BR"
+# Wireshark: capture on $BR, filter "net 172.28.1.0/24", save as lab4_live.pcap
+unzip -qo "$CFM/build/distributions/CICFlowMeter-4.0.zip" -d ~/cfm
+mkdir -p cfm_in cfm_out && cp lab4_live.pcap cfm_in/
+java -Djava.library.path="$JNETPCAP" -cp "$HOME/cfm/CICFlowMeter-4.0/lib/*" \
+     cic.cs.unb.ca.ifm.Cmd cfm_in cfm_out           # -> cfm_out/lab4_live.pcap_Flow.csv
+for M in DT XGB ALL; do docker run --rm --privileged -e LAB4_UID="$(id -u)" -e LAB4_GID="$(id -g)" \
+  -v "$PWD/models:/lab4/models:ro" -v "$PWD/outputs:/lab4/outputs" \
+  -v "$PWD/cfm_out/lab4_live.pcap_Flow.csv:/data/input.csv:ro" lab4-ids:latest \
+  python3 script/csv_kernel.py --csv /data/input.csv --name lab4_live --model "$M"; done
+\end{lstlisting}
