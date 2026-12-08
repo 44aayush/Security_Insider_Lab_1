@@ -7,13 +7,17 @@ All commands run from \texttt{Lab4/}. The repository contains the complete step-
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python script/train.py          # clean, split, depth selection, train, export, parity
 .venv/bin/pytest -m "not kernel and not docker" -q
-make -C xdp && docker compose build ids
-docker run --rm --privileged -v "$PWD/models:/lab4/models:ro" lab4-ids:latest \
-    python3 -m pytest tests/test_kernel.py -m kernel -q
+# make -C xdp                              # optional: the image builds the object
+docker compose build ids
+docker run --rm --privileged -e LAB4_UID -e LAB4_GID -v "$PWD/models:/lab4/models:ro" -v "$PWD/outputs:/lab4/outputs" lab4-ids:latest python3 -m pytest tests/test_kernel.py -m kernel -q 2>&1 | tee outputs/kernel/kernel_tests.log
+sudo sysctl -w net.bridge.bridge-nf-call-iptables=0
 docker compose up -d && bash docker/task4_check.sh
 docker compose exec ids python3 script/agent.py --iface ext0 --model ALL --timespan 30
 sudo bash xdp_tools/task1_demo.sh 2>&1 | tee xdp_tools/logs/task1_demo.log
+docker compose down
 \end{lstlisting}
+
+\texttt{bash run.sh --quick} is the short path, and \texttt{SS/SCREENSHOTS.md} lists the commands behind every screenshot.
 
 The web interface opens at \texttt{http://172.28.0.2:8080} on the host. The kernel-proof screenshots (Section~\ref{sec:proof}) run \texttt{agent.py --model ALL --timespan 120 --replay 60} and, in a second terminal, \texttt{docker compose exec ids bpftool net show dev ext0}, \texttt{bpftool prog show name xdp\_ids}, and \texttt{bpftool map lookup} or \texttt{map dump pinned /sys/fs/bpf/lab4/ext0/maps/<map>} for \texttt{config}, \texttt{nodes} and \texttt{blocklist}.
 
