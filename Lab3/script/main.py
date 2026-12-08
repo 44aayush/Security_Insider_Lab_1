@@ -17,6 +17,7 @@ from typing import Any
 import common
 import comparison
 import evaluate
+import figure_index
 import preprocess
 import roc_curves
 import run_report
@@ -28,6 +29,9 @@ DL_KEYS = ["mlp", "lstm", "cnn"]
 ALL_KEYS = ML_KEYS + DL_KEYS
 JSON_INDENT = 2
 DEVICE_CHOICES = ["auto", "cpu", "cuda"]
+FIGURE_SUFFIXES = (".png", ".pdf")
+COMPARISON_SPLITS = ("test", "val")
+COMPARISON_SUFFIXES = ("csv", "md", "tex")
 
 
 def _module_name(key: str) -> str:
@@ -140,6 +144,46 @@ def _write_json(data: Any, path: Path) -> None:
     path.write_text(json.dumps(data, indent=JSON_INDENT) + "\n", encoding="utf-8")
 
 
+def _stale_outputs(out: Path) -> list[Path]:
+    """List the generated files of an earlier run that this run would otherwise leave behind.
+
+    Only catalog figure stems (plus every known per-model confusion stem), the figure index and
+    the comparison tables are considered; nothing else under ``out`` is ever listed.
+
+    Args:
+        out: Output root.
+
+    Returns:
+        Existing files, in a stable order.
+    """
+    stems = [s for s in figure_index.FIGURE_CATALOG if s != figure_index.CONFUSION_PATTERN]
+    stems += [f"confusion_{k}" for k in ALL_KEYS]
+    candidates = [out / "figures" / f"{s}{ext}" for s in stems for ext in FIGURE_SUFFIXES]
+    candidates.append(out / "figures" / "INDEX.md")
+    candidates += [out / "metrics" / f"comparison_{split}.{ext}"
+                   for split in COMPARISON_SPLITS for ext in COMPARISON_SUFFIXES]
+    return [p for p in candidates if p.is_file()]
+
+
+def remove_stale_outputs(out: Path) -> list[Path]:
+    """Delete generated figures and tables of an earlier run, so a subset run lists no stale ones.
+
+    Args:
+        out: Output root.
+
+    Returns:
+        The files that were removed.
+    """
+    removed = _stale_outputs(out)
+    for path in removed:
+        path.unlink()
+    if removed:
+        log.info("removed %d stale output files under %s", len(removed), out)
+        for path in removed:
+            log.info("removed stale %s", path.relative_to(out))
+    return removed
+
+
 def _pipeline(args: argparse.Namespace, device: str | None) -> tuple[Any, list, dict]:
     """Preprocess, train, evaluate and write all outputs.
 
@@ -155,6 +199,8 @@ def _pipeline(args: argparse.Namespace, device: str | None) -> tuple[Any, list, 
     _write_json(summary, out / "metrics" / "preprocess_summary.json")
     results = run_models(args.models, splits, args.epochs, device or "cpu")
     metrics = evaluate.evaluate_all(results, splits)
+    # Clear old figures/tables only once training succeeded, so a failed run deletes nothing.
+    remove_stale_outputs(out)
     _write_json(metrics, out / "metrics" / "metrics.json")
     for key, entry in metrics.items():
         log.info("%s test F1 = %.4f", key, entry["test"]["f1"])
@@ -179,7 +225,8 @@ def main(argv: list[str] | None = None) -> int:
     device = resolve_device(args.models, args.device)
     handler = None
     if args.log_txt:
-        header = run_report.header_text(sys.argv, device)
+        header = run_report.header_text(
+            [sys.argv[0], *(argv if argv is not None else sys.argv[1:])], device)
         config = run_report.config_text(args.csv, args.models,
                                         epoch_limits(args.models, args.epochs))
         run_report.start_report(args.log_txt, header, config)

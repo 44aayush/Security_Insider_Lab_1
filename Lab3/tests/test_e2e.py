@@ -1,6 +1,8 @@
 """End-to-end check: preprocessing the full CSV reproduces the verified dataset numbers."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 import common
@@ -24,7 +26,27 @@ IDENTICAL_COLUMNS = {
 N_FEATURES = 59
 
 
-pytestmark = pytest.mark.e2e
+LFS_MAGIC = b"version https://git-lfs"
+
+
+def _real_csv(path: Path) -> bool:
+    """Tell whether the dataset CSV exists and is not a git-lfs pointer.
+
+    Args:
+        path: CSV path.
+
+    Returns:
+        True if the real data is present.
+    """
+    if not path.is_file():
+        return False
+    with open(path, "rb") as handle:
+        return handle.read(len(LFS_MAGIC)) != LFS_MAGIC
+
+
+pytestmark = [pytest.mark.e2e,
+              pytest.mark.skipif(not _real_csv(common.DEFAULT_CSV),
+                                 reason="dataset CSV missing or a git-lfs pointer (git lfs pull)")]
 
 
 @pytest.fixture(name="full", scope="module")

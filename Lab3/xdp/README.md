@@ -54,6 +54,8 @@ Open a terminal (Ubuntu: **Ctrl+Alt+T**) and go to this folder: `cd Lab3/xdp`. A
   sudo apt install clang llvm libbpf-dev gcc-multilib libelf-dev libpcap-dev m4 pkg-config build-essential iproute2 bpftool
   ```
   On some Ubuntu versions there is no package named `bpftool`. Then install `linux-tools-common` and `linux-tools-$(uname -r)` instead.
+- [ ] **Linux version.** Generic XDP on `lo` works on any modern kernel; we tested on 6.x. The rate limiter in [ratelimit/](ratelimit/README.md) needs 5.12 or newer.
+- [ ] **No Lab 4 stack running.** The map names `blocklist` and `stats` clash with a running Lab 4 IDS container. Stop Lab 4's stack first, or `bpftool` lookups by `name` will be ambiguous.
 - [ ] **Check the tools.** Run `clang --version` and `bpftool version`. Each should print a version number.
 
 > [!WARNING]

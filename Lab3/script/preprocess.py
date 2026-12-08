@@ -20,6 +20,7 @@ import common
 log = logging.getLogger(__name__)
 
 LABEL_COL = "Label"
+LFS_MAGIC = b"version https://git-lfs"
 SplitIndices = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
@@ -55,10 +56,18 @@ def load_raw(csv_path: Path) -> pd.DataFrame:
 
     Returns:
         Raw DataFrame with clean header and label strings.
+
+    Raises:
+        ValueError: If the file is a git-lfs pointer or has no Label column.
     """
+    with open(csv_path, "rb") as handle:
+        if handle.read(len(LFS_MAGIC)) == LFS_MAGIC:
+            raise ValueError(f"{csv_path} is a git-lfs pointer; run: git lfs pull")
     df = pd.read_csv(csv_path, low_memory=False)
     # 65 header names carry stray spaces.
     df.columns = df.columns.str.strip()
+    if LABEL_COL not in df.columns:
+        raise ValueError(f"{csv_path} has no '{LABEL_COL}' column")
     df[LABEL_COL] = df[LABEL_COL].astype(str).str.strip()
     return df
 

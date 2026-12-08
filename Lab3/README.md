@@ -19,7 +19,7 @@ This lab trains eight different programs to tell normal network traffic from a f
 | Classifier / model | A program that learns from labelled examples and then labels new flows |
 | Classical models | Gaussian Naive Bayes, Logistic Regression, K-Nearest Neighbors (KNN), Random Forest, XGBoost |
 | Neural networks | MLP, LSTM and 1D-CNN, built with PyTorch |
-| Train / validation / test | The data is split 70 % / 15 % / 15 %. Models learn on train, are tuned on validation, and are graded once on test |
+| Train / validation / test | The data is split 70 % / 15 % / 15 %. Models learn on train; validation drives early stopping and the few settings we chose; test scores are reported for every run (they were also visible while we tuned, see the report) |
 | ROC-AUC | A score from 0 to 1 for how well a model ranks attacks above normal flows. 1 is perfect |
 | XDP | A very early checkpoint in the Linux network path where a small program can drop packets |
 
@@ -54,7 +54,7 @@ Open a terminal (Ubuntu: press **Ctrl+Alt+T**). Run every command from this lab 
 bash run.sh
 ```
 
-It does five things: creates a Python environment, trains and compares all 8 models, runs the tests, builds the XDP programs (if clang is present), and prints a short note. It never uses `sudo`.
+It does five things: creates a Python 3.12 environment in `.venv`, trains and compares all 8 models, runs the tests, builds the XDP programs (if clang is present), and prints a short note. It also regenerates the plain-text run log `outputs/run_report.txt`. Before training, `main.py` deletes the old figures, `figures/INDEX.md` and comparison tables under the output folder, so a partial run never lists stale figures. It never uses `sudo`.
 
 > [!TIP]
 > Just want to see that it works? Run `bash run.sh --quick`. It trains for 1 epoch only, skips the long tests and writes to `outputs_quick/`.
@@ -72,7 +72,7 @@ It does five things: creates a Python environment, trains and compares all 8 mod
 
 2. **Install the packages** (CPU version of PyTorch, no GPU needed).
    ```bash
-   uv pip install -r requirements.txt --torch-backend=cpu
+   uv pip install --python .venv/bin/python -r requirements.txt --torch-backend=cpu
    ```
    You should see: a list of installed packages and no error.
 
@@ -224,6 +224,6 @@ Common problems:
 ## Read more
 
 - Report: [report/G8.Report3.pdf](report/G8.Report3.pdf). To rebuild it from the LaTeX source: `cd report && latexmk -r latexmkrc_2 -jobname=thesis thesis.tex`.
-- Slides: [report/ppt/G8.Lab3.Presentation.pptx](report/ppt/G8.Lab3.Presentation.pptx)
+- Slides: [report/ppt/G8.Lab3.Presentation.pptx](report/ppt/G8.Lab3.Presentation.pptx). Rebuilding the slides needs `pptxgenjs` and an optional theme file (set `PPTX_THEME_JS`, or place `report/ppt/apply_theme.js`); without it the deck builds unstyled.
 - Task description: [Security_Insider_lab_3.pptx](Security_Insider_lab_3.pptx)
 - Raw logs of the full run: [outputs/run_report.txt](outputs/run_report.txt)

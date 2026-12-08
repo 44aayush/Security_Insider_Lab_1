@@ -110,6 +110,17 @@ You should see: one `clang` line and a new file `xdp_ratelimit.bpf.o`.
    ```
    If you did not start `script`, skip the `exit` line.
 
+## Known limits
+
+- **Per source only.** The limit is per sender address. Spoofed or random source addresses each get a fresh budget, so this does not stop a spoofed flood.
+- **LRU map of 65,536 sources.** When the map is full, the oldest sources are evicted and their counters start again.
+- **Not atomic across CPUs.** The window reset is not atomic, so a source whose packets are spread over several receive queues can exceed the limit. Our test effectively ran on one CPU.
+- **Linux 5.12 or newer.** The program is built with `-mcpu=v3`, which needs the atomic instructions of that kernel.
+
+## Output files
+
+The commands above write `task4_run.txt` and `benign.txt` into this folder. They are git-ignored (see `.gitignore`). The tracked result is [task4_terminal_output.txt](task4_terminal_output.txt).
+
 ## Results
 
 From [task4_terminal_output.txt](task4_terminal_output.txt):
