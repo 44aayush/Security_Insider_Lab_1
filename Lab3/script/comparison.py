@@ -25,7 +25,7 @@ COLUMNS = ["Model", "Family", *SCORE_COLUMNS, "TP", "TN", "FP", "FN", "Train tim
            "Predict time (s)"]
 TIME_COLUMNS = ["Train time (s)", "Predict time (s)"]
 SCORE_KEYS = ["accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc"]
-SCORE_DECIMALS, TIME_DECIMALS = 4, 3   # scores as decimals (user decision); times need fewer
+SCORE_DECIMALS, TIME_DECIMALS = 4, 3   # scores as 4-decimal values; times need fewer
 SPLITS = ("test", "val")
 TABLE_FONT = 11
 TABLE_ROW_SCALE = 1.9

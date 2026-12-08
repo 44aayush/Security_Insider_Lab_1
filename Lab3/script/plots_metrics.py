@@ -1,7 +1,7 @@
 """Metric comparison charts on the test split (Task 3).
 
 Seven charts: grouped bars, small multiples, heatmap, radar, dot plot, error
-counts and run times. Scores are shown as 4-decimal values (user decision).
+counts and run times. Scores are shown as 4-decimal values.
 """
 from __future__ import annotations
 
