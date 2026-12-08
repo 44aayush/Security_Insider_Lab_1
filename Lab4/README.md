@@ -398,7 +398,5 @@ The IDS container runs in `privileged` mode (it loads kernel programs, mounts th
 
 - Report: [report/G8.Report4.pdf](report/G8.Report4.pdf)
 - Slides: [report/ppt/G8.Lab4.Presentation.pptx](report/ppt/G8.Lab4.Presentation.pptx)
-- Speaker script: [report/ppt/Presentation.md](report/ppt/Presentation.md)
 - Lab specification: [Lab-4.pptx](Lab-4.pptx)
-- Rebuilding the slides needs `pptxgenjs`. The theme file is optional: set `PPTX_THEME_JS` to it or put `apply_theme.js` next to `build_deck.js`; without it the deck builds unstyled.
 - Task 1 guide: [xdp_tools/README.md](xdp_tools/README.md)
