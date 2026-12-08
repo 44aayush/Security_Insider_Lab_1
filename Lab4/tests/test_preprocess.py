@@ -14,7 +14,8 @@ import preprocess
 SUMMARY_KEYS = {
     "raw_shape", "raw_class_counts", "inf_counts", "nan_counts", "inf_nan_rows",
     "duplicate_rows", "constant_columns", "identical_columns", "clean_shape",
-    "clean_class_counts", "split_sizes", "split_class_counts", "feature_names",
+    "clean_class_counts", "kernel_duplicate_rows", "kernel_conflicting_vectors", "kernel_shape",
+    "kernel_class_counts", "split_sizes", "split_class_counts", "feature_names",
 }
 FRAC_TOLERANCE = 0.01
 
@@ -154,8 +155,9 @@ def test_no_scaling(fixture_csv: Path) -> None:
     """x_train equals the selected cleaned values: float64 and unscaled."""
     splits, _ = preprocess.preprocess(fixture_csv)
     df, _ = preprocess.clean(preprocess.load_raw(fixture_csv))
-    values = preprocess.select_kernel_features(df).to_numpy(dtype="float64")
-    train, _, _ = preprocess.split_data(preprocess.encode_labels(df[preprocess.LABEL_COL]))
+    kernel, _ = preprocess.dedup_kernel_rows(df)
+    values = kernel.drop(columns=[preprocess.LABEL_COL]).to_numpy(dtype="float64")
+    train, _, _ = preprocess.split_data(preprocess.encode_labels(kernel[preprocess.LABEL_COL]))
     assert splits.x_train.dtype == np.float64
     assert np.array_equal(splits.x_train, values[train])
 
@@ -169,5 +171,49 @@ def test_preprocess_fixture(fixture_csv: Path) -> None:
         assert set(np.unique(y)) <= {0, 1}
     assert splits.feature_names == [n for n, _ in common.KERNEL_FEATURES]
     assert set(summ) == SUMMARY_KEYS
-    assert sum(summ["split_sizes"].values()) == summ["clean_shape"][0]
     json.dumps(summ)
+
+
+def test_kernel_summary_consistent(fixture_csv: Path) -> None:
+    """Kernel dedup numbers agree with the clean shape, the class counts and the split sizes."""
+    _, summ = preprocess.preprocess(fixture_csv)
+    dup = summ["kernel_duplicate_rows"]
+    rows = summ["kernel_shape"][0]
+    assert sum(summ["split_sizes"].values()) == rows
+    assert dup["n"] == summ["clean_shape"][0] - rows
+    assert sum(dup["by_class"].values()) == dup["n"]
+    assert sum(summ["kernel_class_counts"].values()) == rows
+    assert summ["kernel_conflicting_vectors"] >= 0
+
+
+def _rows(x: np.ndarray, y: np.ndarray) -> set[tuple]:
+    """Return the (features, label) rows of a split as a set of tuples.
+
+    Args:
+        x: Feature matrix.
+        y: Labels.
+
+    Returns:
+        Set of tuples, features first, label last.
+    """
+    return {(*row, label) for row, label in zip(x.tolist(), y.tolist())}
+
+
+def test_no_row_shared_between_splits(fixture_csv: Path) -> None:
+    """No (features, label) row of val or test appears in train, nor test in val."""
+    splits, _ = preprocess.preprocess(fixture_csv)
+    train = _rows(splits.x_train, splits.y_train)
+    val = _rows(splits.x_val, splits.y_val)
+    test = _rows(splits.x_test, splits.y_test)
+    assert not train & val and not train & test and not val & test
+
+
+def test_dedup_kernel_rows_counts_and_conflicts() -> None:
+    """Identical (features, label) rows collapse; a vector with both labels is kept and counted."""
+    df = _kernel_frame()
+    df = pd.concat([df, df.iloc[[0, 1]], df.iloc[[0]].assign(Label="DDoS")], ignore_index=True)
+    out, info = preprocess.dedup_kernel_rows(df)
+    assert len(out) == 5
+    assert info["kernel_duplicate_rows"] == {"n": 2, "by_class": {"BENIGN": 1, "DDoS": 1}}
+    assert info["kernel_conflicting_vectors"] == 1
+    assert info["kernel_shape"] == [5, len(common.KERNEL_FEATURES)]
