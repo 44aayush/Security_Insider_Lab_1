@@ -72,15 +72,16 @@ def batch(lines: list[str]) -> None:
 
 
 def detach(iface: str) -> None:
-    """Detach any generic-mode XDP program from `iface`; errors are ignored.
+    """Detach any generic or native XDP program from `iface`; errors are ignored.
 
     Args:
         iface: Interface name.
     """
-    try:
-        run([BPFTOOL, "net", "detach", "xdpgeneric", "dev", iface])
-    except RuntimeError as exc:
-        LOG.debug("detach ignored: %s", exc)
+    for kind in ATTACH_MODES.values():
+        try:
+            run([BPFTOOL, "net", "detach", kind, "dev", iface])
+        except RuntimeError as exc:
+            LOG.debug("detach %s ignored: %s", kind, exc)
 
 
 def attach(iface: str, pin_dir: str, mode: str = "skb") -> None:

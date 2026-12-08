@@ -6,12 +6,13 @@ bpftool JSON: every map element carries a "formatted" dict with the BTF-decoded 
 from __future__ import annotations
 
 import json
+import os
 import random
 import socket
 import struct
 import time
 import uuid
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 import pytest
 
@@ -24,7 +25,8 @@ from common import (BPF_OBJ, KERNEL_MODEL_PATH, LAB4_DIR, MODE_ALL, MODE_DT, MOD
                     N_TEST_VECS, REPLAY_POOL_PATH, STAT_NAMES, TEST_VECTORS_PATH)
 from conftest import FIXTURES
 
-pytestmark = pytest.mark.kernel
+pytestmark = [pytest.mark.kernel,
+              pytest.mark.skipif(os.geteuid() != 0, reason="kernel tests need root (IDS image)")]
 
 PASS, DROP = 2, 1  # XDP_PASS, XDP_DROP
 SRC, SRC2, DST = "10.0.0.2", "10.0.0.3", "10.0.0.1"
@@ -38,6 +40,9 @@ EXPIRY_SLEEP_S = 0.05
 UDP_PKTS_BELOW, UDP_PAYLOAD = 7, 10
 MID_PAYLOAD, FIN_FLAGS = 100, pktbuild.FIN | pktbuild.ACK
 LEAF_ONE = 1 << 16
+GRE = 47  # an IP protocol the program does not parse
+TRUNCATED_FRAME, SHORT_L4_FRAME = 60, 40  # TCP header needs 54 bytes; 40 cuts into it
+IAT_SLEEP_S = 0.002
 SHORT_FRAME, DUMMY_FRAME = 20, bytes(64)
 NORMAL = {"nodes": [[-1, 0, 0, 0, 0]], "dt_root": 0, "xgb_roots": [0], "xgb_base_margin": 0}
 # DT says Malicious, XGB margin is negative: ALL must not drop.
@@ -55,9 +60,11 @@ def _send(pin: str, frame: bytes, repeat: int = 1) -> int:
     return bpf_ctl.prog_run("xdp_ids", pin, frame, repeat)[0]
 
 
-def _configure(pin: str, model: dict[str, Any], mode: int, block_ns: int = BLOCK_NS) -> None:
+def _configure(pin: str, model: dict[str, Any], mode: int, block_ns: int = BLOCK_NS,
+               never_block: tuple[str, ...] = ()) -> None:
     """Write the model into the maps and set the mode (config is a single batch)."""
-    bpf_ctl.batch(kmodel.batch_lines(model, pin) + [kmodel.config_line(mode, model, block_ns, pin)])
+    bpf_ctl.batch(kmodel.batch_lines(model, pin) + [kmodel.config_line(mode, model, block_ns, pin)]
+                  + kmodel.never_block_lines(never_block, pin))
 
 
 def _stats(pin: str) -> dict[str, int]:
@@ -84,6 +91,30 @@ def _fin_flow(pin: str, src: str = SRC) -> list[int]:
     steps = [(pktbuild.SYN, 0), (pktbuild.PSH | pktbuild.ACK, MID_PAYLOAD), (pktbuild.ACK, 50),
              (FIN_FLAGS, 0)]
     return [_send(pin, pktbuild.tcp(src, DST, SPORT, DPORT, f, n)) for f, n in steps]
+
+
+def _features(flow: dict[str, Any]) -> list[int]:
+    """Rebuild the 10 kernel features from a dumped flow_state, in the documented order."""
+    pkts, span = flow["pkts"], flow["last_ns"] - flow["first_ns"]
+    multi = pkts > 1  # a single packet has no inter-arrival times
+    return [pkts, flow["bytes"], flow["len_max"], flow["len_min"], flow["bytes"] * 1000 // pkts,
+            span, span // (pkts - 1) if multi else 0, flow["iat_max_ns"] if multi else 0,
+            flow["iat_min_ns"] if multi else 0, flow["act_data_pkts"]]
+
+
+def _twin_verdict(model: dict[str, Any], flow: dict[str, Any]) -> int:
+    """Return the ALL-mode verdict the Python twin gives for a dumped flow."""
+    x = _features(flow)
+    return kmodel.final_verdict(MODE_ALL, kmodel.dt_verdict(model, x),
+                                kmodel.xgb_verdict(kmodel.xgb_margin(model, x)))
+
+
+def _flow_of(pin: str, src: str) -> dict[str, Any]:
+    """Return the single flow-state value whose source is src."""
+    found = [e["formatted"]["value"] for e in bpf_ctl.dump("flows", pin)
+             if e["formatted"]["key"]["saddr"] == _ip_key(src)]
+    assert len(found) == 1
+    return found[0]
 
 
 @pytest.fixture(name="pin")
@@ -221,13 +252,18 @@ def test_replay_through_xdp_ids(pin: str) -> None:
 @pytest.mark.skipif(not (REPLAY_POOL_PATH.exists() and KERNEL_MODEL_PATH.exists()),
                     reason="replay pool or kernel model not built")
 def test_replay_evidence(pin: str) -> None:
-    """Replay 100 flows and record how many of each label the kernel called Malicious."""
+    """Replay 100 flows; every kernel verdict equals the Python twin's, then record the counts."""
     truth, by_src = _replay_flows(pin, 100)
+    model = kmodel.load(KERNEL_MODEL_PATH)
     counts: dict[str, dict[str, int]] = {}
     for entry in truth:
+        flow = by_src[entry["src_ip"]]
+        # The state is frozen at the last classification (FIN, or a block), so it is the input.
+        assert flow["classified_ns"] == flow["last_ns"], entry["src_ip"]
+        assert flow["verdict"] == _twin_verdict(model, flow), entry["src_ip"]
         stat = counts.setdefault(entry["label"], {"flows": 0, "malicious": 0})
         stat["flows"] += 1
-        stat["malicious"] += by_src[entry["src_ip"]]["verdict"] == 1
+        stat["malicious"] += flow["verdict"] == 1
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     text = json.dumps(counts, indent=1)
     (EVIDENCE_DIR / "replay_summary.json").write_text(text, encoding="utf-8")
@@ -295,3 +331,91 @@ def test_csv_kernel_fixture(tmp_path: Any) -> None:
     assert summary["kernel_python_agreement"] == 1.0
     counts = (summary["rows_read"], summary["rows_classified"], summary["rows_skipped"])
     assert counts == (41, 40, 1)
+
+
+BLOCKED_FRAMES: dict[str, Callable[[str], bytes]] = {
+    "icmp": lambda s: pktbuild.icmp(s, DST),
+    "fragment": lambda s: pktbuild.tcp(s, DST, SPORT, DPORT, pktbuild.ACK, frag=pktbuild.MF),
+    "udp": lambda s: pktbuild.udp(s, DST, SPORT, DPORT, UDP_PAYLOAD),
+    "other_proto": lambda s: pktbuild.eth(pktbuild.ipv4(s, DST, GRE, bytes(8))),
+    "tot_len_beyond_frame": lambda s: pktbuild.truncated(
+        pktbuild.tcp(s, DST, SPORT, DPORT, pktbuild.ACK, MID_PAYLOAD), TRUNCATED_FRAME),
+    "short_l4": lambda s: pktbuild.truncated(
+        pktbuild.tcp(s, DST, SPORT, DPORT, pktbuild.ACK), SHORT_L4_FRAME),
+    "doff4": lambda s: pktbuild.tcp(s, DST, SPORT, DPORT, pktbuild.ACK, doff=4),
+    "tcp": lambda s: pktbuild.tcp(s, DST, SPORT, DPORT, pktbuild.ACK),
+}
+
+
+@pytest.mark.parametrize("build", BLOCKED_FRAMES.values(), ids=BLOCKED_FRAMES.keys())
+def test_blocked_source_dropped_for_every_ipv4_frame(pin: str,
+                                                     build: Callable[[str], bytes]) -> None:
+    """After a block, every IPv4 frame of the source drops; the same frame from another passes."""
+    _configure(pin, kmodel.load(FIXTURES / "always_malicious.json"), MODE_DT)
+    assert _fin_flow(pin)[-1] == DROP
+    assert _send(pin, build(SRC)) == DROP
+    assert _send(pin, build(SRC2)) == PASS
+
+
+@pytest.mark.parametrize("frame", [pktbuild.arp(), pktbuild.ipv6()], ids=["arp", "ipv6"])
+def test_non_ipv4_passes_while_source_blocked(pin: str, frame: bytes) -> None:
+    """Non-IPv4 frames are never filtered, even with a block active."""
+    _configure(pin, kmodel.load(FIXTURES / "always_malicious.json"), MODE_DT)
+    assert _fin_flow(pin)[-1] == DROP
+    assert _send(pin, frame) == PASS
+
+
+def test_tot_len_beyond_frame_not_tracked(pin: str) -> None:
+    """A frame whose IP tot_len exceeds the frame creates no flow and is counted."""
+    _configure(pin, kmodel.load(FIXTURES / "always_malicious.json"), MODE_ALL)
+    assert _send(pin, BLOCKED_FRAMES["tot_len_beyond_frame"](SRC)) == PASS
+    assert not _flows(pin)
+    stats = _stats(pin)
+    assert (stats["ST_NOT_TRACKED"], stats["ST_PKTS"]) == (1, 1)
+
+
+def test_never_block_keeps_verdict_but_passes(pin: str) -> None:
+    """A Malicious verdict on a never_block source is recorded, but no block and no drop."""
+    _configure(pin, kmodel.load(FIXTURES / "always_malicious.json"), MODE_DT,
+               never_block=("10.0.0.2/32",))
+    assert _fin_flow(pin) == [PASS] * 4
+    assert _flow_of(pin, SRC)["verdict"] == 1
+    assert not _blocked(pin)
+    stats = _stats(pin)
+    assert (stats["ST_BLOCKS_SKIPPED"], stats["ST_BLOCKS_ADDED"], stats["ST_DROP"]) == (1, 0, 0)
+    assert stats["ST_FLOWS_MALICIOUS"] == 1
+    assert _fin_flow(pin, SRC2)[-1] == DROP  # outside the prefix: blocked as usual
+    assert _blocked(pin) == [_ip_key(SRC2)]
+
+
+def test_never_block_prefix_match(pin: str) -> None:
+    """The trie matches by prefix, not only exact addresses."""
+    _configure(pin, kmodel.load(FIXTURES / "always_malicious.json"), MODE_DT,
+               never_block=("10.0.0.0/24",))
+    assert _fin_flow(pin, SRC2)[-1] == PASS
+    assert _fin_flow(pin, "10.0.1.9")[-1] == DROP
+
+
+FEATURE_FLOWS = (
+    ("10.2.0.1", [(pktbuild.SYN, 0), (pktbuild.PSH | pktbuild.ACK, 700),
+                  (pktbuild.ACK, 30), (pktbuild.PSH | pktbuild.ACK, 1200), (FIN_FLAGS, 0)]),
+    ("10.2.0.2", [(FIN_FLAGS, 0)]),
+    ("10.2.0.3", [(pktbuild.PSH | pktbuild.ACK, 10), (FIN_FLAGS, 40)]),
+)
+
+
+@pytest.mark.skipif(not KERNEL_MODEL_PATH.exists(), reason="kernel model not built")
+def test_feature_order_matches_python_twin(pin: str) -> None:
+    """The kernel's margin and DT verdict equal the twin's on the features rebuilt from the dump."""
+    model = kmodel.load(KERNEL_MODEL_PATH)
+    _configure(pin, model, MODE_ALL)
+    for src, steps in FEATURE_FLOWS:
+        for flags, size in steps:
+            _send(pin, pktbuild.tcp(src, DST, SPORT, DPORT, flags, size))
+            time.sleep(IAT_SLEEP_S)
+        flow = _flow_of(pin, src)
+        x = _features(flow)
+        assert flow["pkts"] == len(steps) and flow["classified_ns"] == flow["last_ns"]
+        assert flow["xgb_margin"] == kmodel.xgb_margin(model, x), src
+        assert flow["dt_verdict"] == kmodel.dt_verdict(model, x), src
+        assert flow["verdict"] == _twin_verdict(model, flow), src

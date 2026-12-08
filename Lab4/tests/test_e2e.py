@@ -5,8 +5,12 @@ import pytest
 
 import common
 import preprocess as pp
+from conftest import is_real
 
 pytestmark = pytest.mark.e2e
+if not is_real(common.DEFAULT_CSV):
+    pytest.skip("Friday CSV missing or a git-lfs pointer (run: git lfs pull)",
+                allow_module_level=True)
 
 
 def test_full_csv_counts() -> None:

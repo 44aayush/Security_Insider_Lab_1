@@ -6,19 +6,22 @@ Left iff ``x[feature] <= threshold``.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import struct
 from pathlib import Path
 from typing import Any, Sequence
 
-from common import (MAX_NODES, MAX_TREE_DEPTH, MAX_TREES, MODE_ALL, MODE_DT, MODE_XGB, N_FEATURES,
-                    V_NONE)
+from common import (MAX_NEVER_BLOCK, MAX_NODES, MAX_TREE_DEPTH, MAX_TREES, MODE_ALL, MODE_DT,
+                    MODE_XGB, N_FEATURES, V_NONE)
 
 NODE_FMT = "<qiIIi"  # threshold, feature, left, right, leaf: struct tree_node, 24 B
 CONFIG_FMT = "<IIqQ"  # mode, n_xgb_trees, xgb_base_margin, block_ns: struct ids_config, 24 B
 ROOT_FMT = "<I"
 LEAF_FEATURE = -1
 KEY_FMT = "<I"
+LPM_KEY_FMT = "<I4s"  # prefixlen (host order), addr (network order): struct lpm_v4_key
+NEVER_BLOCK_VALUE = bytes([1])  # __u8 marker
 
 
 def _check_depth(nodes: Sequence[Sequence[int]], root: int) -> None:
@@ -57,6 +60,29 @@ def _check_node(node: Sequence[int], n_nodes: int) -> None:
         raise ValueError(f"child index out of range in node {node}")
 
 
+def _check_dt_leaves(nodes: Sequence[Sequence[int]], root: int) -> None:
+    """Check that every leaf reachable from the DT root is a class (0 or 1).
+
+    Args:
+        nodes: All nodes of the model.
+        root: Index of the DT root.
+
+    Raises:
+        ValueError: A reachable DT leaf is not 0 or 1.
+    """
+    stack, seen = [root], set()
+    while stack:
+        idx = stack.pop()
+        if idx in seen:
+            continue
+        seen.add(idx)
+        feature, _threshold, left, right, leaf = nodes[idx]
+        if feature != LEAF_FEATURE:
+            stack += [left, right]
+        elif leaf not in (0, 1):
+            raise ValueError(f"DT leaf {leaf} at node {idx} is not 0 or 1")
+
+
 def validate(model: dict[str, Any]) -> None:
     """Check a kernel model against the kernel limits.
 
@@ -64,7 +90,8 @@ def validate(model: dict[str, Any]) -> None:
         model: Parsed kernel_model.json.
 
     Raises:
-        ValueError: Too many nodes or trees, bad root, feature or child index, or depth too big.
+        ValueError: Too many nodes or trees, bad root, feature or child index, depth too big,
+            or a DT leaf outside {0, 1}.
     """
     nodes = model["nodes"]
     roots = [model["dt_root"], *model["xgb_roots"]]
@@ -78,6 +105,7 @@ def validate(model: dict[str, Any]) -> None:
         raise ValueError("root index out of range")
     for root in roots:
         _check_depth(nodes, root)
+    _check_dt_leaves(nodes, model["dt_root"])
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -137,7 +165,7 @@ def dt_verdict(model: dict[str, Any], x_int: Sequence[int]) -> int:
     Returns:
         0 (Normal) or 1 (Malicious).
     """
-    return walk(model["nodes"], model["dt_root"], x_int)
+    return int(walk(model["nodes"], model["dt_root"], x_int) > 0)
 
 
 def xgb_margin(model: dict[str, Any], x_int: Sequence[int]) -> int:
@@ -193,8 +221,24 @@ def pack_node(node: Sequence[int]) -> bytes:
     return struct.pack(NODE_FMT, threshold, feature, left, right, leaf)
 
 
+def _raw_line(pin_dir: str, name: str, key: bytes, value: bytes) -> str:
+    """Format one bpftool batch map update line from packed key and value.
+
+    Args:
+        pin_dir: Pin directory.
+        name: Map name.
+        key: Packed key.
+        value: Packed value.
+
+    Returns:
+        The batch line.
+    """
+    return (f"map update pinned {pin_dir}/maps/{name} key hex {key.hex(' ')} "
+            f"value hex {value.hex(' ')}")
+
+
 def _line(pin_dir: str, name: str, key: int, value: bytes) -> str:
-    """Format one bpftool batch ``map update`` line.
+    """Format one bpftool batch map update line for an array map.
 
     Args:
         pin_dir: Pin directory.
@@ -205,8 +249,7 @@ def _line(pin_dir: str, name: str, key: int, value: bytes) -> str:
     Returns:
         The batch line.
     """
-    return (f"map update pinned {pin_dir}/maps/{name} key hex "
-            f"{struct.pack(KEY_FMT, key).hex(' ')} value hex {value.hex(' ')}")
+    return _raw_line(pin_dir, name, struct.pack(KEY_FMT, key), value)
 
 
 def batch_lines(model: dict[str, Any], pin_dir: str) -> list[str]:
@@ -240,3 +283,40 @@ def config_line(mode: int, model: dict[str, Any], block_ns: int, pin_dir: str) -
     value = struct.pack(CONFIG_FMT, mode, len(model["xgb_roots"]), model["xgb_base_margin"],
                         block_ns)
     return _line(pin_dir, "config", 0, value)
+
+
+def ipv4_cidr(value: str) -> str:
+    """Validate one --never-block value (argparse type): an IPv4 network without host bits.
+
+    Args:
+        value: Text such as "10.0.0.0/24" or "10.0.0.2".
+
+    Returns:
+        The value unchanged.
+
+    Raises:
+        ValueError: If it is not a strict IPv4 network (argparse reports it as a usage error).
+    """
+    ipaddress.IPv4Network(value, strict=True)
+    return value
+
+
+def never_block_lines(cidrs: Sequence[str], pin_dir: str) -> list[str]:
+    """Build the batch lines for the never_block LPM trie (IPv4 CIDRs only).
+
+    Args:
+        cidrs: IPv4 networks such as "10.0.0.0/24" or "10.0.0.2" (host bits must be zero).
+        pin_dir: Pin directory of the loaded program.
+
+    Returns:
+        One line per distinct network; empty for no CIDRs.
+
+    Raises:
+        ValueError: A CIDR is invalid, has host bits set, is IPv6, or there are too many.
+    """
+    nets = sorted({ipaddress.IPv4Network(c, strict=True) for c in cidrs})
+    if len(nets) > MAX_NEVER_BLOCK:
+        raise ValueError(f"{len(nets)} never-block networks > MAX_NEVER_BLOCK {MAX_NEVER_BLOCK}")
+    return [_raw_line(pin_dir, "never_block",
+                      struct.pack(LPM_KEY_FMT, net.prefixlen, net.network_address.packed),
+                      NEVER_BLOCK_VALUE) for net in nets]

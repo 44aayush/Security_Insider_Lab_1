@@ -21,8 +21,8 @@ from typing import Any
 import bpf_ctl
 import kmodel
 from agent import _chown
-from common import (BPF_OBJ, DEFAULT_OUT, KERNEL_MODEL_PATH, MODE_ALL, MODEL_MODES, N_FEATURES,
-                    N_TEST_VECS, setup_logging)
+from common import (BPF_OBJ, DEFAULT_OUT, KERNEL_MODEL_PATH, LOG_FILE_NAME, MODE_ALL,
+                    MODEL_MODES, N_FEATURES, N_TEST_VECS, setup_logging)
 from csv_features import VERDICT_TXT, read_csv, summarize
 
 LOG = logging.getLogger(__name__)
@@ -139,17 +139,30 @@ def _write(args: argparse.Namespace, metas: list[dict[str, str]], verdicts: dict
     return [path, summ_path]
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Classify the CSV in the kernel and write the result CSV and summary JSON.
+def _owner_env_ok() -> bool:
+    """Check that LAB4_UID and LAB4_GID, when set and non-empty, are non-negative integers.
+
+    Returns:
+        True if both are unset, empty or digit strings; otherwise False (after logging why).
+    """
+    for name in ("LAB4_UID", "LAB4_GID"):
+        value = os.environ.get(name)
+        if value and not (value.isascii() and value.isdigit()):
+            LOG.error("%s must be a non-negative integer, got %r", name, value)
+            return False
+    return True
+
+
+def _classify(args: argparse.Namespace, written: list[Path]) -> int:
+    """Read, classify, cross-check and write; appends the written files to `written`.
 
     Args:
-        argv: Arguments without the program name, or None for sys.argv.
+        args: Parsed command line.
+        written: Output list that receives the files as soon as they exist.
 
     Returns:
         0 on success, 2 for a CSV without the kernel features, 1 if kernel and Python disagree.
     """
-    args = _parse(argv)
-    setup_logging(args.out)
     try:
         metas, xs, total = read_csv(args.csv)
     except ValueError as exc:
@@ -169,12 +182,33 @@ def main(argv: list[str] | None = None) -> int:
                "kernel_python_agreement": agree / len(xs) if xs else 1.0,
                **summarize(verdicts, [m["Label"] for m in metas])}
     files = _write(args, metas, verdicts, summary)
-    _chown([args.out, *files])
+    written += files
     LOG.info("classified %d of %d rows, Malicious %d; kernel == python on %d; wrote %s", len(xs),
              total, sum(verdicts["final"]), agree, files[0])
     if agree != len(xs):
         LOG.error("kernel and Python integer model disagree on %d rows", len(xs) - agree)
     return int(agree != len(xs))
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Classify the CSV in the kernel and write the result CSV and summary JSON.
+
+    Args:
+        argv: Arguments without the program name, or None for sys.argv.
+
+    Returns:
+        0 on success, 2 for a CSV without the kernel features or a bad LAB4_UID/LAB4_GID, 1 if
+        kernel and Python disagree. Output files and run.log are chowned even after an error.
+    """
+    args = _parse(argv)
+    setup_logging(args.out)
+    if not _owner_env_ok():
+        return 2
+    written: list[Path] = []
+    try:
+        return _classify(args, written)
+    finally:
+        _chown([p for p in (args.out, args.out / LOG_FILE_NAME, *written) if p.exists()])
 
 
 if __name__ == "__main__":

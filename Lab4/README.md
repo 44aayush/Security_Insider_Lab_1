@@ -66,7 +66,7 @@ This lab builds a small "network guard" that spots a DDoS attack and blocks the 
  You, in a browser on the host: web UI on a separate management network
 ```
 
-- **One program does the whole cycle.** The XDP program captures each packet, updates a per-connection record (the flowmeter), classifies the connection when it ends (or after 8, 16, 32 ... packets for long ones), and drops all packets from a sender judged Malicious. The blocked sender stays blocked for 60 seconds.
+- **One program does the whole cycle.** The XDP program captures each packet, updates a per-connection record (the flowmeter), classifies the connection when it ends (or after 8, 16, 32 ... packets for long ones), and drops all packets from a sender judged Malicious. The blocked sender stays blocked for 60 seconds. The filter drops every IPv4 packet of a blocked sender, whatever the protocol (TCP, UDP, ping/ICMP) and including fragments. Non-IPv4 traffic (ARP, IPv6) is never filtered.
 - **The models live in kernel maps.** The trees are stored as tables ("maps") the program reads. Kernels cannot use decimals, so all thresholds are whole numbers and all math is integer math.
 - **Docker layout.** The client (172.28.1.20) talks to the web servers (Nginx 172.28.2.10, Apache 172.28.2.11) only through the IDS container, which forwards traffic. A third network (172.28.0.0/24) carries the web UI, so looking at the UI never touches the guarded path.
 - **Only 10 "forward" features.** XDP only sees packets arriving, so it can only measure the client-to-server direction: packet counts, byte totals, packet sizes and gaps between packets. Server replies are invisible to it, so every reply-based feature of the dataset is left out. Two shortcut features (destination port and initial window size) are also left out, because they would flag every normal request to port 80.
@@ -80,6 +80,7 @@ Open a terminal (Ubuntu: **Ctrl+Alt+T**). Run all commands from the `Lab4` folde
 | Need | Check with | You should see |
 |---|---|---|
 | Linux (Ubuntu or Debian) | `uname -s` | `Linux` |
+| Linux kernel 5.17 or newer | `uname -r` | a version such as `6.8.0` (5.17 or higher) |
 | Docker Engine 28.1 or newer, with the Compose plugin | `docker --version && docker compose version` | two version lines, Docker 28.1 or higher |
 | Your user may use Docker without sudo | `docker run --rm hello-world` | "Hello from Docker!" (if not: `sudo usermod -aG docker $USER`, then log out and in) |
 | uv (Python manager, installs Python 3.12) | `uv --version` | a version number |
@@ -112,13 +113,15 @@ You should see a file of about 77 MB. If it is a few hundred bytes, it is still 
 
 ```bash
 sudo sysctl -w net.bridge.bridge-nf-call-iptables=0   # Step 0, once after every reboot
-bash run.sh --quick     # small test data, a few minutes, writes to outputs_quick/ and models_quick/
-bash run.sh             # the full dataset, writes to outputs/ and models/
+bash run.sh --quick     # small test data, a few minutes, writes ONLY to outputs_quick/ and models_quick/
+bash run.sh             # the full dataset, writes to outputs/ and models/ (and refreshes outputs/kernel/)
 ```
 
 `run.sh` checks the dataset, creates the Python environment, trains the two models, runs the unit tests, builds the kernel program and the IDS image, runs the kernel tests, classifies a CSV inside the kernel, starts all containers, runs the Task 4 check and a 10-second agent run. It ends by printing the web UI address. It sets `LAB4_UID` and `LAB4_GID` so files made by the privileged container belong to you.
 
 You should see `RESULT: all checks PASSED` during step 8 and the UI address at the end. **The containers stay running.** Stop them with `docker compose down`. Task 1 needs sudo and is separate (Step 2 below).
+
+`--quick` does not need the large dataset, and it never touches `outputs/` or `models/`: the Docker stack mounts and the Task 4 log also go to `outputs_quick/` and `models_quick/`. Only the full run refreshes the kernel test evidence in `outputs/kernel/`.
 
 You can also hand it a flow CSV: `bash run.sh [--quick] path/to/x_Flow.csv` classifies that file in the kernel (see the optional live-capture section).
 
@@ -135,7 +138,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/pytest -m "not kernel and not docker" -q
 ```
 
-You should see `models/kernel_model.json` and `outputs/metrics/` created and pytest ending with `passed`. For a quicker run add `e2e` to the exclusions: `-m "not e2e and not kernel and not docker"`.
+You should see `models/kernel_model.json` and `outputs/metrics/` created and pytest ending with `passed`. For a quicker run add `e2e` to the exclusions: `-m "not e2e and not kernel and not docker"`. A plain `pytest` (no `-m`) now runs only the fast unit tests; the e2e, kernel and docker tests need `-m e2e`, `-m kernel` or `-m docker`.
 
 **Step 2. Task 1: the xdp-tools demo (needs sudo).** Install xdp-tools first (see `xdp_tools/README.md`), then run the safe sandbox demo. About 1 minute.
 
@@ -157,7 +160,7 @@ docker run --rm --privileged -v "$PWD/models:/lab4/models:ro" lab4-ids:latest \
   python3 -m pytest tests/test_kernel.py -m kernel -q
 ```
 
-You should see the build finish and the kernel tests end with `18 passed`.
+You should see the build finish and the kernel tests end with `33 passed`.
 
 **Step 0 again: the sysctl command.** Right before the first `docker compose up`, run:
 
@@ -184,7 +187,7 @@ docker compose exec ids python3 script/agent.py --iface ext0 --model XGB --times
 docker compose exec ids python3 script/agent.py --iface ext0 --model ALL --timespan 30
 ```
 
-You should see lines with `Normal`, then a summary with 0 Malicious flows and 0 drops. Results are saved to `outputs/realtime/`. Other options: `--block-seconds N` (default 60), `--xdp-mode {skb,native}` (default skb), `--replay N` (replay N dataset flows, 0 to 100, default 0), `--model-file`, `--out`.
+You should see lines with `Normal`, then a summary with 0 Malicious flows and 0 drops. Results are saved to `outputs/realtime/`. Other options: `--block-seconds N` (default 60), `--xdp-mode {skb,native}` (default skb), `--replay N` (replay N dataset flows, 0 to 100, default 0), `--model-file`, `--out`, and `--never-block CIDR` (can be repeated; also available in `webui.py`). Senders inside a `--never-block` IPv4 network are never blocked or dropped; their flows are still shown as Malicious, and the kernel counts them in `ST_BLOCKS_SKIPPED`. Example: `--never-block 172.28.1.1/32`. An invalid value stops the program with a usage error.
 
 *Filter demo (no attack tools).* A stub model that says "Malicious" for everything makes the filter block the client's normal traffic:
 
@@ -203,6 +206,8 @@ You should see drops greater than 0 and 2 blocks in the summary (the client is b
 ```bash
 xdg-open http://172.28.0.2:8080
 ```
+
+The page only accepts JSON requests that come from its own page (same origin, its own address). Inside the container it can be reached only from the management network (`mgmt0`); a request from the client network is refused.
 
 Controls:
 
@@ -231,7 +236,7 @@ docker compose exec ids bpftool net show dev ext0
 docker compose exec ids bpftool prog show name xdp_ids
 ```
 
-You should see an `xdp:` line for `ext0` (generic mode), and a line for `xdp_ids` with `xlated 5664B  jited 3263B`.
+You should see an `xdp:` line for `ext0` (generic mode), and a line for `xdp_ids` with `xlated 5632B  jited 3241B`.
 
 ```bash
 # 3. The model and settings live in kernel maps
@@ -327,7 +332,7 @@ All numbers come from the files in `outputs/` and `models/`.
 
 How to read it: out of 33,463 flows, the Decision Tree gets 36 wrong and XGBoost 42 wrong. The integer (kernel) versions give exactly the same counts as the float versions. The tree depths were picked on separate validation data (`outputs/metrics/depth_selection.json`). The whole kernel model has 387 tree nodes (`models/kernel_model.json`).
 
-**Do the versions agree?** (`outputs/metrics/parity.json`, `outputs/kernel/kernel_tests.log`). Integer and float models agree on all 33,463 test rows (0 mismatches; biggest score difference 4.5e-5). The 18 kernel tests pass, including `test_kernel_parity`, which compares the kernel with the Python integer model on 1,024 test vectors (`models/test_vectors.json`).
+**Do the versions agree?** (`outputs/metrics/parity.json`, `outputs/kernel/kernel_tests.log`). Integer and float models agree on all 33,463 test rows (0 mismatches; biggest score difference 4.5e-5). The 33 kernel tests pass, including `test_kernel_parity`, which compares the kernel with the Python integer model on 1,024 test vectors (`models/test_vectors.json`).
 
 **What the models look at** (`outputs/metrics/feature_importance.md`). Two features carry about 99 %:
 
@@ -343,18 +348,18 @@ In plain words: the models mostly judge how big the request packets are.
 
 | Packet type | Decision Tree | XGBoost | ALL |
 |---|---:|---:|---:|
-| Packet in the middle of a flow | 61 | 82 | 60 |
-| Packet that triggers classification | 120 | 366 | 542 |
+| Packet in the middle of a flow | 57 | 60 | 63 |
+| Packet that triggers classification | 101 | 264 | 302 |
 
-A packet of a sender the program does not track costs 18 ns. The program is 5,664 bytes as translated and 3,263 bytes after JIT compilation (`outputs/kernel/prog_sizes.json`). Timings vary by tens of nanoseconds from run to run.
+A packet of a sender the program does not track costs 7 ns. The program is 5,632 bytes as translated and 3,241 bytes after JIT compilation (`outputs/kernel/prog_sizes.json`). Timings vary by tens of nanoseconds from run to run. These kernel numbers were re-measured on 2026-12-08 after the security fixes described in this README, so they differ slightly from the submitted report (`G8.Report4.pdf`: 5,664 B / 3,263 B and the earlier timings).
 
 **Live runs on the Docker topology** (`outputs/realtime/*_summary.json`):
 
 | Run | Result |
 |---|---|
-| Normal traffic, 60 s each for DT, XGB and ALL | 118 flows classified each, 0 Malicious, 0 drops |
-| Filter demo, always-Malicious stub model, DT, 30 s | 2 flows Malicious, 2 blocks, 55 packets dropped |
-| ALL with 60 replayed dataset flows, 120 s (run 2026-11-26 20:55) | 308 flows classified, 30 Malicious, 30 blocks, 33 packets dropped |
+| Normal traffic, 60 s each for DT (`20261208-113500`), XGB (`20261208-113703`) and ALL (`20261208-113905`) | 118 flows classified each, 0 Malicious, 0 drops |
+| Filter demo, always-Malicious stub model, DT, 30 s, block 20 s (`20261208-114036`) | 2 flows Malicious, 2 blocks, 61 packets dropped |
+| ALL with 60 replayed dataset flows, 120 s (`20261208-114307`) | 300 flows classified (322 classifications including re-checks at 8, 16, 32 ... packets), 29 Malicious, 29 blocks, 30 packets dropped |
 
 **Task 4 check** (`outputs/task4/task4_check.log`): ping to both web servers by name and address and a web request to each all pass (`RESULT: all checks PASSED`).
 
@@ -370,12 +375,20 @@ A packet of a sender the program does not track costs 18 ns. The program is 5,66
 | Files in `outputs/` belong to root | Start through `run.sh` (it sets `LAB4_UID`/`LAB4_GID`), or `export LAB4_UID=$(id -u) LAB4_GID=$(id -g)`, or `sudo chown` them. |
 | `run.sh` says the CSV is missing or a git-lfs pointer | Run `git lfs pull`. |
 | `capture already running on ext0` | Only one capture per interface. Stop the other one (CLI or UI) or wait for it to end. |
-| A short connection never shows up in the table | Flows with fewer than 8 packets and no FIN/RST are never classified. This is a known limit. |
+| A short connection never shows up in the table | Flows with fewer than 8 packets and no FIN/RST are never classified. This is a known limit (see Known limits). |
+| Kernel tests or the agent fail with a verifier or helper error on an old system | The program needs Linux 5.17 or newer. Check with `uname -r`. |
 | Nothing blocked for the live client | Expected: the live client is normal traffic. Use the filter demo or replay. |
 | The xdp-tools demo cannot find `xdp-filter` | Install xdp-tools first (`xdp_tools/README.md`). |
 
 > [!WARNING]
 > Never attach `xdp-filter` to your real network interface (for example `enp0s3`). It can lock you out of remote access. The Task 1 demo uses its own sandbox.
+
+## Known limits
+
+1. **Spoofed senders.** The guard trusts the sender address written in the packet. A forged packet can therefore get an innocent address blocked. Use `--never-block` for important addresses (for example the gateway or an admin machine). On a real network, anti-spoofing filters upstream are also needed.
+2. **Short flows and flow table size.** Flows with fewer than 8 packets and no FIN/RST are never classified (see Troubleshooting). A flood of one-packet connections can also push older connections out of the flow table (65,536 entries) before they are classified.
+3. **Counters are not atomic.** The per-connection counters are not updated atomically across CPU cores, so rare miscounts are possible at very high packet rates.
+4. **Incoming packets only.** XDP sees only incoming packets, so only client-to-server features are used (see "Only 10 forward features" in How it works).
 
 ## Security note
 
@@ -387,4 +400,5 @@ The IDS container runs in `privileged` mode (it loads kernel programs, mounts th
 - Slides: [report/ppt/G8.Lab4.Presentation.pptx](report/ppt/G8.Lab4.Presentation.pptx)
 - Speaker script: [report/ppt/Presentation.md](report/ppt/Presentation.md)
 - Lab specification: [Lab-4.pptx](Lab-4.pptx)
+- Rebuilding the slides needs `pptxgenjs`. The theme file is optional: set `PPTX_THEME_JS` to it or put `apply_theme.js` next to `build_deck.js`; without it the deck builds unstyled.
 - Task 1 guide: [xdp_tools/README.md](xdp_tools/README.md)

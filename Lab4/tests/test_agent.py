@@ -24,6 +24,7 @@ class FakeCtl:  # pylint: disable=too-few-public-methods  # test double, __getat
     def __init__(self) -> None:
         """Start with no calls."""
         self.calls: list[str] = []
+        self.args: list[tuple[str, tuple[Any, ...]]] = []
 
     def __getattr__(self, name: str) -> Any:
         """Return a recorder for any bpf_ctl function.
@@ -36,6 +37,7 @@ class FakeCtl:  # pylint: disable=too-few-public-methods  # test double, __getat
         """
         def record(*_a: Any, **_k: Any) -> list[Any]:
             self.calls.append(name)
+            self.args.append((name, _a))
             return []
         return record
 
@@ -162,7 +164,7 @@ def test_jsonl_keeps_middle_dot(tmp_path: Path, capsys: pytest.CaptureFixture[st
 class FakeSession:
     """Session stand-in whose poll returns one Malicious flow."""
 
-    def __init__(self, *_a: Any) -> None:
+    def __init__(self, *_a: Any, **_k: Any) -> None:
         """Accept and ignore the Session arguments."""
 
     def __enter__(self) -> "FakeSession":
@@ -247,3 +249,79 @@ def test_main_reports_lock_conflict(tmp_path: Path) -> None:
         argv = ["--iface", IFACE, "--out", str(tmp_path / "o"), "--model-file",
                 str(FIXTURES / "always_malicious.json")]
         assert agent.main(argv) == 1
+
+
+def test_session_never_block_written_before_attach(env: FakeCtl) -> None:
+    """never_block lines go in their own batch after the config and before detach/attach."""
+    with agent.Session(IFACE, "dt", FIXTURES / "always_malicious.json",
+                       never_block=["10.0.0.0/24"]):
+        pass
+    assert env.calls == ["unpin", "load", "batch", "batch", "batch", "detach", "attach", "detach",
+                         "unpin"]
+    (lines,) = [a[0] for n, a in env.args if n == "batch"][-1:]
+    assert len(lines) == 1 and "maps/never_block" in lines[0]
+
+
+@pytest.mark.usefixtures("env")
+@pytest.mark.parametrize("cidr", ["10.0.0.1/24", "nonsense", "2001:db8::/32"])
+def test_session_rejects_bad_never_block(cidr: str) -> None:
+    """Invalid or IPv6 CIDRs fail at construction, before anything touches the kernel."""
+    with pytest.raises(ValueError):
+        agent.Session(IFACE, "dt", never_block=[cidr])
+
+
+def test_cli_never_block_repeatable() -> None:
+    """--never-block can be given several times and defaults to empty."""
+    assert agent.parse_args([]).never_block == []
+    args = agent.parse_args(["--never-block", "10.0.0.0/8", "--never-block", "192.168.1.1"])
+    assert args.never_block == ["10.0.0.0/8", "192.168.1.1"]
+
+
+class BrokenSession(FakeSession):
+    """Session stand-in that fails on entry."""
+
+    def __enter__(self) -> "BrokenSession":
+        """Fail like a capture that cannot start.
+
+        Raises:
+            RuntimeError: Always.
+        """
+        raise RuntimeError("boom")
+
+
+def test_chown_runs_in_finally_and_covers_run_log(monkeypatch: pytest.MonkeyPatch,
+                                                  tmp_path: Path) -> None:
+    """A failed run still chowns the output dir and run.log."""
+    chowned: list[Path] = []
+    monkeypatch.setattr(agent, "Session", BrokenSession)
+    monkeypatch.setattr(agent, "setup_logging", lambda _out: None)
+    monkeypatch.setattr(os, "chown", lambda p, _u, _g: chowned.append(Path(p)))
+    monkeypatch.setenv("LAB4_UID", "1234")
+    monkeypatch.setenv("LAB4_GID", "5678")
+    (tmp_path / "run.log").write_text("x", encoding="utf-8")
+    assert agent.main(["--timespan", "1", "--out", str(tmp_path), "--iface", IFACE]) == 1
+    assert tmp_path in chowned and tmp_path / "run.log" in chowned
+
+
+@pytest.mark.parametrize(("uid", "gid"), [("abc", "1"), ("1", "-1"), ("1.5", "1"), ("", "1")])
+def test_invalid_owner_ids_rejected_up_front(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                             uid: str, gid: str) -> None:
+    """A bad LAB4_UID/LAB4_GID makes main return 1 before any session is built."""
+    monkeypatch.setattr(agent, "Session", lambda *_a, **_k: pytest.fail("session built"))
+    monkeypatch.setenv("LAB4_UID", uid)
+    monkeypatch.setenv("LAB4_GID", gid)
+    if not uid:  # an empty value counts as unset, so nothing is validated or chowned
+        monkeypatch.setattr(agent, "Session", FakeSession)
+        monkeypatch.setattr(agent, "POLL_INTERVAL_S", 0.01)
+        monkeypatch.setattr(agent, "setup_logging", lambda _out: None)
+        assert agent.main(["--timespan", "1", "--out", str(tmp_path), "--iface", IFACE]) == 0
+        return
+    assert agent.main(["--timespan", "1", "--out", str(tmp_path), "--iface", IFACE]) == 1
+
+
+@pytest.mark.parametrize("bad", ["10.0.0.1/8", "not-an-ip", "2001:db8::/32"])
+def test_never_block_cli_rejects_bad_cidr(bad: str) -> None:
+    """An invalid --never-block value is a usage error at startup, not a failure later."""
+    with pytest.raises(SystemExit) as exc:
+        agent.parse_args(["--never-block", bad])
+    assert exc.value.code == 2

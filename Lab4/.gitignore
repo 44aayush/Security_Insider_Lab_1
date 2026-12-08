@@ -12,7 +12,10 @@ xdp/*.o
 .~lock.*#
 # Screenshots not used in the report
 SS/_unused/
-# Generated Markdown tables are rebuilt by train.py; not tracked
-outputs/**/*.md
+# Generated comparison tables are rebuilt by train.py; not tracked
+outputs/metrics/comparison_*.md
+# Large generated CSVs are rebuilt by run.sh; the summaries stay tracked.
+outputs/live_csv/Friday-WorkingHours-Afternoon-DDos_*.csv
+!outputs/live_csv/*_summary.json
 # LaTeX build output (the deliverable is report/G8.Report4.pdf)
 report/thesis.pdf

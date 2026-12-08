@@ -8,11 +8,13 @@ one extra row (position 10) with Fwd IAT Mean = "Infinity". TRUTH holds the real
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
 
 import pytest
 
 import csv_features as cf
+import csv_kernel as ck
 from common import KERNEL_FEATURES
 from conftest import FIXTURES
 
@@ -91,3 +93,30 @@ def test_summarize_with_labels() -> None:
 def test_truth_matches_fixture() -> None:
     """TRUTH has one entry per fixture row."""
     assert len(TRUTH) == N_ROWS and TRUTH.count("X") == N_BAD
+
+
+@pytest.mark.parametrize("name,value", [("LAB4_UID", "abc"), ("LAB4_GID", "-1"),
+                                        ("LAB4_UID", "1.5")])
+def test_main_rejects_bad_owner_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str,
+                                    value: str) -> None:
+    """A non-integer LAB4_UID/LAB4_GID gives exit code 2 before any kernel work."""
+    monkeypatch.setenv(name, value)
+    monkeypatch.setattr(ck.kmodel, "load", lambda _p: pytest.fail("model loaded"))
+    assert ck.main(["--csv", str(LIVE), "--out", str(tmp_path)]) == 2
+
+
+def test_main_chowns_run_log_even_on_error(monkeypatch: pytest.MonkeyPatch,
+                                           tmp_path: Path) -> None:
+    """run.log and the output dir are chowned in `finally`, also when classification fails."""
+    chowned: list[Path] = []
+    monkeypatch.setenv("LAB4_UID", "1234")
+    monkeypatch.setenv("LAB4_GID", "5678")
+    monkeypatch.setattr(os, "chown", lambda p, u, g: chowned.append(Path(p)))
+
+    def boom(_path: Path) -> None:
+        raise RuntimeError("no model")
+
+    monkeypatch.setattr(ck.kmodel, "load", boom)
+    with pytest.raises(RuntimeError):
+        ck.main(["--csv", str(LIVE), "--out", str(tmp_path)])
+    assert tmp_path in chowned and tmp_path / "run.log" in chowned

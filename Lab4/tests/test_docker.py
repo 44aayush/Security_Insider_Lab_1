@@ -120,6 +120,18 @@ def test_ui_only_on_mgmt() -> None:
     assert res.returncode != 0, "UI must not be reachable from the front network"
 
 
+def test_ui_not_reachable_by_routed_probe() -> None:
+    """A client that routes to the mgmt address via the ids ext0 address still gets no reply."""
+    require("ids", "client")
+    route = ["ip", "route", "replace", f"{IDS_ADDRS['mgmt0']}/32", "via", IDS_ADDRS["ext0"]]
+    try:
+        compose("exec", "-T", "client", *route, check=True)
+        res = compose("exec", "-T", "client", "wget", "-q", "-T", "3", "-O", "/dev/null", UI_URL)
+        assert res.returncode != 0, "UI must not answer a routed probe from the front network"
+    finally:
+        compose("exec", "-T", "client", "ip", "route", "del", f"{IDS_ADDRS['mgmt0']}/32")
+
+
 def test_agent_short_run() -> None:
     """A 10 s ALL run exits 0, sees the client's flows to both servers and leaves no XDP on ext0."""
     require("ids", "client")

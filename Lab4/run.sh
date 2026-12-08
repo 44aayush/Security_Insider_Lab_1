@@ -23,6 +23,12 @@ if [ -n "$INPUT" ]; then
   fi
 fi
 
+# Quick mode keeps models and outputs apart from the tracked ones; docker-compose.yml mounts these two.
+if [ "$QUICK" = 1 ]; then MODELS=models_quick; OUT=outputs_quick; else MODELS=models; OUT=outputs; fi
+LAB4_MODELS=./$MODELS
+LAB4_OUT=./$OUT
+export LAB4_MODELS LAB4_OUT
+
 # CSV classified in the kernel at step 7 (training always uses the Friday CSV or the fixture).
 if [ -z "$INPUT" ]; then
   if [ "$QUICK" = 1 ]; then INPUT=tests/fixtures/sample_ddos.csv; else INPUT=Friday-WorkingHours-Afternoon-DDos.csv; fi
@@ -44,10 +50,13 @@ LAB4_UID=$(id -u)
 LAB4_GID=$(id -g)
 export LAB4_UID LAB4_GID
 
+# The Friday CSV is needed for training (full mode) or as the classify input; --quick on the fixture skips it.
 CSV=Friday-WorkingHours-Afternoon-DDos.csv
-if [ ! -f "$CSV" ] || head -c 24 "$CSV" | grep -q '^version https://git-lfs'; then
-  echo "$CSV is missing or a git-lfs pointer; run: git lfs pull" >&2
-  exit 1
+if [ "$QUICK" = 0 ] || [ "$INPUT" = "$CSV" ] || [ "$(realpath "$INPUT")" = "$(realpath -m "$CSV")" ]; then
+  if [ ! -f "$CSV" ] || head -c 24 "$CSV" | grep -q '^version https://git-lfs'; then
+    echo "$CSV is missing or a git-lfs pointer; run: git lfs pull" >&2
+    exit 1
+  fi
 fi
 check_br_netfilter
 
@@ -57,12 +66,8 @@ uv pip install --python .venv/bin/python -r requirements.txt
 
 echo "== 2/9 Train the kernel models (DT + XGBoost), export, parity check"
 if [ "$QUICK" = 1 ]; then
-  MODELS=models_quick
-  OUT=outputs_quick
   .venv/bin/python script/train.py --csv tests/fixtures/sample_ddos.csv --out outputs_quick --models-dir "$MODELS"
 else
-  MODELS=models
-  OUT=outputs
   .venv/bin/python script/train.py
 fi
 
@@ -80,8 +85,10 @@ echo "== 5/9 Build the IDS image"
 docker compose build ids
 
 echo "== 6/9 Kernel tests (BPF_PROG_TEST_RUN inside the IDS image)"
-docker run --rm --privileged -v "$PWD/$MODELS:/lab4/models:ro" lab4-ids:latest \
-  python3 -m pytest tests/test_kernel.py -m kernel -q
+mkdir -p "$OUT/kernel"
+docker run --rm --privileged -e LAB4_UID -e LAB4_GID -v "$PWD/$MODELS:/lab4/models:ro" \
+  -v "$PWD/$OUT:/lab4/outputs" lab4-ids:latest \
+  python3 -m pytest tests/test_kernel.py -m kernel -q 2>&1 | tee "$OUT/kernel/kernel_tests.log"
 
 CSV_ABS=$(realpath "$INPUT")
 NAME=$(basename "$INPUT")

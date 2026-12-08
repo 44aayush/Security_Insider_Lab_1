@@ -1,12 +1,15 @@
 """xdp/lab4_common.h and script/common.py must agree."""
 import re
+import struct
 from pathlib import Path
 
 import common
+import kmodel
 
 HEADER = Path(__file__).resolve().parents[1] / "xdp" / "lab4_common.h"
-STAT_COUNT = 7
+STAT_COUNT = 8
 V_NONE_VALUE = 255
+LPM_KEY_BYTES = 8
 
 
 def parse_defines() -> dict[str, int]:
@@ -36,7 +39,7 @@ def test_defines_match_common() -> None:
     defines = parse_defines()
     assert set(defines) == {
         "N_FEATURES", "MAX_NODES", "MAX_TREES", "MAX_TREE_DEPTH", "LEAF_SHIFT",
-        "CLASSIFY_MIN_PKTS", "MAX_FLOWS", "MAX_BLOCKED", "N_TEST_VECS"}
+        "CLASSIFY_MIN_PKTS", "MAX_FLOWS", "MAX_BLOCKED", "MAX_NEVER_BLOCK", "N_TEST_VECS"}
     for name, value in defines.items():
         assert getattr(common, name) == value, name
 
@@ -58,9 +61,23 @@ def test_verdicts_and_stats_match_common() -> None:
     assert enums["N_STATS"] == common.N_STATS == STAT_COUNT
     for name in common.STAT_NAMES:
         assert enums[name] == common.STAT_NAMES.index(name), name
+    # New stats are appended at the end, so the older indices never move.
+    assert common.STAT_NAMES[-1] == "ST_BLOCKS_SKIPPED"
+    assert enums["ST_NOT_TRACKED"] == STAT_COUNT - 2
 
 
 def test_kernel_features_match_header() -> None:
     """Feature count and scales."""
     assert len(common.KERNEL_FEATURES) == parse_defines()["N_FEATURES"]
     assert [s for _, s in common.KERNEL_FEATURES] == [1, 1, 1, 1, 1000, 1000, 1000, 1000, 1000, 1]
+
+
+def test_lpm_key_layout_matches_kmodel() -> None:
+    """struct lpm_v4_key is {u32 prefixlen; u32 addr} = 8 bytes, as kmodel packs it."""
+    text = re.sub(r"/\*.*?\*/", "", HEADER.read_text(encoding="utf-8"), flags=re.S)
+    body = re.search(r"struct\s+lpm_v4_key\s*\{(.*?)\};", text, re.S)
+    assert body, "struct lpm_v4_key missing"
+    fields = re.findall(r"(__u\d+)\s+(\w+);", body[1])
+    assert fields == [("__u32", "prefixlen"), ("__u32", "addr")]
+    assert struct.calcsize(kmodel.LPM_KEY_FMT) == LPM_KEY_BYTES
+    assert common.MAX_NEVER_BLOCK == parse_defines()["MAX_NEVER_BLOCK"]

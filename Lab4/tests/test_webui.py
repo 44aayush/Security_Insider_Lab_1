@@ -23,14 +23,22 @@ class FakeSession:
 
     instances: list["FakeSession"] = []
 
-    def __init__(self, iface: str, model: str = "ALL") -> None:
+    gate: threading.Event | None = None  # when set, start() blocks until the test releases it
+    entered = threading.Event()
+    fail_poll: str | None = None  # when set, poll() raises RuntimeError with this text
+
+    def __init__(self, iface: str, model: str = "ALL", never_block=()) -> None:
         self.args = (iface, model)
+        self.never_block = never_block
         self.replayed: list = []
         self.stopped = False
         FakeSession.instances.append(self)
 
     def start(self) -> None:
-        """No-op start."""
+        """Optionally block until the test opens the gate."""
+        if FakeSession.gate is not None:
+            FakeSession.entered.set()
+            FakeSession.gate.wait(5)
 
     def replay(self, flows):
         """Record the flows; return fake ground truth."""
@@ -39,7 +47,9 @@ class FakeSession:
                 for f in flows]
 
     def poll(self):
-        """Return one malicious flow and stats."""
+        """Return one malicious flow and stats (or raise when fail_poll is set)."""
+        if FakeSession.fail_poll:
+            raise RuntimeError(FakeSession.fail_poll)
         row = flowview.FlowRow("10.0.0.2", 1234, "10.0.0.3", 80, "TCP", "t", "Malicious",
                                "DT: Malicious", 9)
         return [row], {"ST_PKTS": 5}
@@ -58,6 +68,8 @@ def srv_fixture(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(agent, "Session", FakeSession)
     monkeypatch.setattr(webui.replay, "pick", lambda n: [{"label": "DDoS", "payloads": [1]}] * n)
     FakeSession.instances = []
+    FakeSession.gate, FakeSession.fail_poll = None, None
+    FakeSession.entered = threading.Event()
     server = webui.UiServer(("127.0.0.1", 0), "XGB")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
@@ -66,10 +78,12 @@ def srv_fixture(monkeypatch, tmp_path: Path):
     server.server_close()
 
 
-def call(srv, path: str, body=None, raw: bytes | None = None):
-    """Do a request; return (status, parsed body or text)."""
+def call(srv, path: str, body=None, raw: bytes | None = None, headers: dict | None = None):
+    """Do a request (JSON content type for POST unless overridden); return (status, body)."""
     data = raw if raw is not None else (None if body is None else json.dumps(body).encode())
-    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}{path}", data=data)
+    hdrs = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}{path}", data=data,
+                                 headers={**hdrs, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=5) as res:
             text = res.read().decode()
@@ -169,7 +183,9 @@ def test_flows_shape(srv):
         if data["rows"]:
             break
         time.sleep(0.05)
-    assert set(data) == {"running", "remaining_s", "iface", "model", "stats", "rows", "replay"}
+    assert set(data) == {"running", "remaining_s", "iface", "model", "stats", "rows", "replay",
+                         "error"}
+    assert data["error"] is None
     assert data["running"] and data["rows"][0]["src_ip"] == "10.0.0.2"
     assert data["stats"] == {"ST_PKTS": 5}
 
@@ -182,10 +198,158 @@ def test_stop(srv):
     assert FakeSession.instances[0].stopped
 
 
-def test_binds_given_host_only():
-    """The server binds exactly the host it was given."""
-    server = webui.UiServer(("127.0.0.1", 0), "ALL")
+def test_foreign_host_refused(srv):
+    """GET and POST with a Host header other than the bound host:port get 403."""
+    evil = {"Host": "evil.example:80"}
+    assert call(srv, "/api/interfaces", headers=evil)[0] == 403
+    assert call(srv, "/", headers=evil)[0] == 403
+    assert call(srv, "/api/stop", {}, headers=evil)[0] == 403
+    assert not FakeSession.instances
+
+
+def test_bound_host_accepted(srv):
+    """The exact bound host:port is accepted."""
+    port = srv.server_address[1]
+    assert call(srv, "/api/interfaces", headers={"Host": f"127.0.0.1:{port}"})[0] == 200
+
+
+@pytest.mark.parametrize("ctype", ["text/plain", "application/x-www-form-urlencoded",
+                                   "application/jsonx"])
+def test_post_rejects_other_content_type(srv, ctype):
+    """A POST that is not application/json is 415 and starts nothing."""
+    body = {"iface": "ext0", "timespan": 5, "model": "DT"}
+    assert call(srv, "/api/start", body, headers={"Content-Type": ctype})[0] == 415
+    assert not FakeSession.instances
+
+
+def test_post_accepts_json_with_charset(srv):
+    """Parameters such as charset are ignored when checking the content type."""
+    body = {"iface": "ext0", "timespan": 5, "model": "DT"}
+    hdrs = {"Content-Type": "application/json; charset=utf-8"}
+    assert call(srv, "/api/start", body, headers=hdrs)[0] == 202
+
+
+def test_foreign_origin_refused(srv):
+    """A present Origin that is not the bound origin is 403."""
+    body = {"iface": "ext0", "timespan": 5, "model": "DT"}
+    assert call(srv, "/api/start", body, headers={"Origin": "http://evil.example"})[0] == 403
+    assert call(srv, "/api/stop", {}, headers={"Origin": "null"})[0] == 403
+    assert not FakeSession.instances
+
+
+def test_same_origin_accepted(srv):
+    """The page's own origin is accepted."""
+    body = {"iface": "ext0", "timespan": 5, "model": "DT"}
+    origin = f"http://127.0.0.1:{srv.server_address[1]}"
+    assert call(srv, "/api/start", body, headers={"Origin": origin})[0] == 202
+
+
+def test_handler_has_socket_timeout():
+    """Slow clients are cut off."""
+    assert webui.Handler.timeout == webui.HANDLER_TIMEOUT_S
+
+
+def test_stop_during_concurrent_start(srv):
+    """stop() waits for a start in progress, then stops that capture (no hang, no leftover)."""
+    cap = srv.capture
+    FakeSession.gate = threading.Event()
+    starter = threading.Thread(target=cap.start, args=("ext0", 30, "ALL"))
+    starter.start()
+    assert FakeSession.entered.wait(5)
+    stopper = threading.Thread(target=cap.stop)
+    stopper.start()
+    time.sleep(0.1)
+    FakeSession.gate.set()
+    starter.join(5)
+    stopper.join(5)
+    assert not starter.is_alive() and not stopper.is_alive()
+    assert not cap.running()
+    assert FakeSession.instances[0].stopped
+
+
+def test_stop_join_is_bounded(monkeypatch):
+    """stop() gives up after STOP_JOIN_TIMEOUT_S instead of blocking on a stuck thread."""
+    release = threading.Event()
+    stuck = threading.Thread(target=release.wait, daemon=True)
+    stuck.start()
+    cap = webui.Capture("ALL")
+    cap._thread = stuck  # pylint: disable=protected-access  # simulate a stuck capture thread
+    monkeypatch.setattr(webui, "STOP_JOIN_TIMEOUT_S", 0.05)
+    started = time.monotonic()
+    cap.stop()
+    release.set()
+    assert time.monotonic() - started < 2
+
+
+def test_capture_error_in_snapshot(srv, monkeypatch):
+    """A failing poll ends the capture and its message is returned as "error"."""
+    monkeypatch.setattr(webui, "POLL_INTERVAL_S", 0.02)
+    FakeSession.fail_poll = "bpf map vanished"
+    call(srv, "/api/start", {"iface": "ext0", "timespan": 30, "model": "ALL"})
+    deadline = time.monotonic() + 4
+    data = call(srv, "/api/flows")[1]
+    while data["running"] and time.monotonic() < deadline:
+        time.sleep(0.05)
+        data = call(srv, "/api/flows")[1]
+    assert data["running"] is False and data["error"] == "bpf map vanished"
+    assert FakeSession.instances[0].stopped
+    FakeSession.fail_poll = None
+    call(srv, "/api/start", {"iface": "ext0", "timespan": 30, "model": "ALL"})
+    assert call(srv, "/api/flows")[1]["error"] is None
+
+
+def test_never_block_passed_to_session(monkeypatch, tmp_path: Path):
+    """UiServer hands --never-block CIDRs to every agent.Session."""
+    (tmp_path / "ext0").mkdir()
+    monkeypatch.setattr(agent, "SYS_NET", tmp_path)
+    monkeypatch.setattr(agent, "Session", FakeSession)
+    monkeypatch.setattr(webui.replay, "pick", lambda n: [])
+    FakeSession.instances = []
+    server = webui.UiServer(("127.0.0.1", 0), "ALL", ["10.0.0.0/8", "192.168.1.1/32"])
     try:
-        assert server.server_address[0] == "127.0.0.1"
+        server.capture.start("ext0", 30, "ALL")
+        assert FakeSession.instances[0].never_block == ("10.0.0.0/8", "192.168.1.1/32")
+    finally:
+        server.capture.stop()
+        server.server_close()
+
+
+def test_sigterm_handler_shuts_server_down():
+    """The SIGTERM handler ends serve_forever from another thread."""
+    server = webui.UiServer(("127.0.0.1", 0), "ALL")
+    loop = threading.Thread(target=server.serve_forever)
+    loop.start()
+    try:
+        webui.sigterm_handler(server)(15, None)
+        loop.join(5)
+        assert not loop.is_alive()
     finally:
         server.server_close()
+
+
+def test_never_block_cli_default(monkeypatch):
+    """--never-block is repeatable and defaults to an empty list."""
+    seen = {}
+
+    class Stop(Exception):
+        """Raised by the fake server to end main()."""
+
+    def fake(addr, model, never_block):
+        seen.update(addr=addr, model=model, never_block=never_block)
+        raise Stop
+
+    monkeypatch.setattr(webui, "UiServer", fake)
+    monkeypatch.setattr(webui, "setup_logging", lambda _p: None)
+    for argv, expected in (([], []), (["--never-block", "10.0.0.0/8", "--never-block",
+                                       "1.2.3.4/32"], ["10.0.0.0/8", "1.2.3.4/32"])):
+        with pytest.raises(Stop):
+            webui.main(argv)
+        assert seen["never_block"] == expected
+
+
+@pytest.mark.parametrize("bad", ["10.0.0.1/8", "not-an-ip", "2001:db8::/32"])
+def test_never_block_cli_rejects_bad_cidr(bad: str) -> None:
+    """An invalid --never-block value stops the UI at startup with a usage error."""
+    with pytest.raises(SystemExit) as exc:
+        webui.main(["--never-block", bad])
+    assert exc.value.code == 2

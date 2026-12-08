@@ -50,8 +50,8 @@ services:
       LAB4_UID: "${LAB4_UID:-}"
       LAB4_GID: "${LAB4_GID:-}"
     volumes:
-      - ./models:/lab4/models:ro
-      - ./outputs:/lab4/outputs
+      - ${LAB4_MODELS:-./models}:/lab4/models:ro
+      - ${LAB4_OUT:-./outputs}:/lab4/outputs
     networks:
       mgmt: {ipv4_address: 172.28.0.2, interface_name: mgmt0}
       front: {ipv4_address: 172.28.1.2, interface_name: ext0}

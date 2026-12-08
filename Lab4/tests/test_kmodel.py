@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 import kmodel
-from common import (MAX_NODES, MAX_TREE_DEPTH, MAX_TREES, MODE_ALL, MODE_DT, MODE_OFF, MODE_XGB,
-                    V_NONE)
+from common import (MAX_NEVER_BLOCK, MAX_NODES, MAX_TREE_DEPTH, MAX_TREES, MODE_ALL, MODE_DT,
+                    MODE_OFF, MODE_XGB, V_NONE)
 
 PIN = "/sys/fs/bpf/lab4"
 LEAF0, LEAF1 = [-1, 0, 0, 0, 0], [-1, 0, 0, 0, 1]
@@ -148,3 +148,47 @@ def test_always_malicious_fixture(always_malicious_path: Path) -> None:
     for x in ([0] * 10, [10**12] * 10, [-5] * 10):
         assert kmodel.dt_verdict(model, x) == 1
         assert kmodel.xgb_verdict(kmodel.xgb_margin(model, x)) == 1
+
+
+def test_dt_verdict_is_boolean() -> None:
+    """A DT leaf is mapped to 0/1 like the kernel (leaf > 0 is Malicious)."""
+    model = _model([[-1, 0, 0, 0, 1]])
+    assert kmodel.dt_verdict(model, [0] * 10) == 1
+    assert kmodel.dt_verdict(_model([LEAF0]), [0] * 10) == 0
+
+
+@pytest.mark.parametrize("leaf", [2, -1, 65536])
+def test_validate_rejects_dt_leaf_outside_01(leaf: int) -> None:
+    """DT leaves are classes; anything but 0 or 1 is rejected, XGB leaves stay free."""
+    with pytest.raises(ValueError, match="DT leaf"):
+        kmodel.validate(_model([[-1, 0, 0, 0, leaf]]))
+    kmodel.validate(_model([LEAF0, [-1, 0, 0, 0, leaf]], xgb_roots=[1]))
+
+
+def test_never_block_lines_format() -> None:
+    """Key is prefixlen (little endian) plus network-order address; value is one byte."""
+    (line,) = kmodel.never_block_lines(["10.1.2.0/24"], PIN)
+    assert line == (f"map update pinned {PIN}/maps/never_block key hex 18 00 00 00 0a 01 02 00 "
+                    "value hex 01")
+    (host,) = kmodel.never_block_lines(["10.0.0.2"], PIN)
+    assert "key hex 20 00 00 00 0a 00 00 02" in host
+
+
+def test_never_block_lines_dedupe_and_empty() -> None:
+    """Duplicates collapse; no CIDRs give no lines."""
+    assert kmodel.never_block_lines([], PIN) == []
+    assert len(kmodel.never_block_lines(["10.0.0.0/8", "10.0.0.0/8"], PIN)) == 1
+
+
+@pytest.mark.parametrize("cidr", ["10.0.0.1/24", "300.0.0.0/8", "x", "2001:db8::/32", "::1", ""])
+def test_never_block_lines_rejects(cidr: str) -> None:
+    """Invalid CIDRs, set host bits and IPv6 raise ValueError."""
+    with pytest.raises(ValueError):
+        kmodel.never_block_lines([cidr], PIN)
+
+
+def test_never_block_lines_rejects_too_many() -> None:
+    """More networks than the map holds are rejected."""
+    cidrs = [f"10.{i // 256}.{i % 256}.0/24" for i in range(MAX_NEVER_BLOCK + 1)]
+    with pytest.raises(ValueError, match="MAX_NEVER_BLOCK"):
+        kmodel.never_block_lines(cidrs, PIN)
