@@ -7,7 +7,7 @@ This lab trains eight different programs to tell normal network traffic from a f
 - **The problem:** a DDoS attack floods a server with so much fake traffic that real users cannot get through. We want to detect it automatically.
 - **What we built (Tasks 1 to 3):** we trained 8 models on real recorded traffic (the CIC-IDS2017 "Friday DDoS" file). Five are classical machine-learning models and three are neural networks. Then we compared them.
 - **What came out:** all 8 models are very good (at least 98.9 % correct on data they had never seen). The best one, XGBoost, made no mistakes on the test data. The weakest, Gaussian Naive Bayes, raised the most false alarms.
-- **What we built (Tasks 4 and 5):** a small program that runs inside the Linux kernel (XDP) and drops packets, and a build of the official `xdp-tools` kit. See [xdp/README.md](xdp/README.md) and [xdp/ratelimit/README.md](xdp/ratelimit/README.md).
+- **What we built (Tasks 4 and 5):** Task 4 is a rate limiter that runs inside the Linux kernel (XDP) and drops packets when a sender goes above its allowed rate ([xdp/ratelimit/README.md](xdp/ratelimit/README.md)). Task 5 is a build of the official `xdp-tools` kit. A simpler blocklist filter is included as an extra example ([xdp/README.md](xdp/README.md)).
 
 ### Words used here
 
@@ -157,7 +157,7 @@ Other variants (radar, dot plot, one confusion matrix per model, ROC per model f
 
 ## Tasks 4 and 5: XDP (needs sudo)
 
-- **Task 4:** two small XDP programs. One drops packets from blocked IP addresses ([xdp/README.md](xdp/README.md)). The other limits how many packets each sender may send per second ([xdp/ratelimit/README.md](xdp/ratelimit/README.md)).
+- **Task 4:** the rate limiter. It limits how many packets each sender may send per second ([xdp/ratelimit/README.md](xdp/ratelimit/README.md)). The blocklist filter is an extra example and is not part of the report ([xdp/README.md](xdp/README.md)).
 - **Task 5:** download, build and check the `xdp-tools` kit ([xdp/README.md](xdp/README.md)).
 
 > [!IMPORTANT]

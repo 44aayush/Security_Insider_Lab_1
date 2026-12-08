@@ -5,7 +5,7 @@ This folder shows how Linux can drop unwanted network packets very early, using 
 ## In plain words
 
 - **The problem:** during a DDoS attack, millions of bad packets arrive. The normal Linux network path spends effort on every one of them. We want to throw bad packets away as cheaply as possible.
-- **What we built (Task 4):** `xdp_filter.c`, a small program that drops every packet whose sender (source IPv4 address) is on a blocklist. A second, smarter program that limits packets per sender is in [ratelimit/](ratelimit/README.md).
+- **What we built (Task 4):** the rate limiter in [ratelimit/](ratelimit/README.md), which limits packets per sender (used in the report). `xdp_filter.c` is an extra example: a small program that drops every packet whose sender (source IPv4 address) is on a blocklist.
 - **What we did (Task 5):** downloaded, built and tried the `xdp-tools` kit (ready-made XDP tools).
 - **Safe by design:** everything runs on `lo`, the loopback interface inside your own computer, so no real network is touched.
 
@@ -35,7 +35,7 @@ The cheap early drop is why XDP is popular for stopping DDoS floods. It also has
 
 | Path | What it is |
 |---|---|
-| [xdp_filter.c](xdp_filter.c) | The blocklist filter program (Task 4) |
+| [xdp_filter.c](xdp_filter.c) | The blocklist filter program (extra example, not in the report) |
 | [Makefile](Makefile) | Short commands: `make`, `sudo make attach`, `block`, `stats`, ... |
 | [ratelimit/](ratelimit/README.md) | The rate limiter (Task 4, used in the report) |
 | [xdp-tools/](xdp-tools/) | Task 5 helper script `install_and_verify.sh` and build logs |
@@ -63,7 +63,7 @@ Open a terminal (Ubuntu: **Ctrl+Alt+T**) and go to this folder: `cd Lab3/xdp`. A
 
 ## Run it
 
-### Task 4: the blocklist filter on `lo`
+### Extra example: the blocklist filter on `lo`
 
 1. **Build** the program. It needs no root.
    ```bash
