@@ -224,6 +224,6 @@ Common problems:
 ## Read more
 
 - Report: [report/G8.Report3.pdf](report/G8.Report3.pdf). To rebuild it from the LaTeX source: `cd report && latexmk -r latexmkrc_2 -jobname=thesis thesis.tex`.
-- Slides: [report/ppt/G8.Lab3.Presentation.pptx](report/ppt/G8.Lab3.Presentation.pptx). Rebuilding the slides needs `pptxgenjs` and an optional theme file (set `PPTX_THEME_JS`, or place `report/ppt/apply_theme.js`); without it the deck builds unstyled.
+- Slides: [report/ppt/G8.Lab3.Presentation.pptx](report/ppt/G8.Lab3.Presentation.pptx)
 - Task description: [Security_Insider_lab_3.pptx](Security_Insider_lab_3.pptx)
 - Raw logs of the full run: [outputs/run_report.txt](outputs/run_report.txt)
