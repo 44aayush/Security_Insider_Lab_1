@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import pytest
+from conftest import is_real
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("make_report_tables", ROOT / "scripts" / "make_report_tables.py")
@@ -36,13 +37,14 @@ def test_escape_and_formats():
 
 @pytest.fixture(scope="module")
 def tables(tmp_path_factory):
-    if any(not p.exists() for p in NEEDED):
+    if not all(is_real(p) for p in NEEDED):
         pytest.skip("real output files missing")
     out = tmp_path_factory.mktemp("tables")
     mrt.main(["--out", str(out)])
     return out
 
 
+@pytest.mark.e2e
 def test_files_and_headers(tables):
     assert {f.stem for f in tables.glob("*.tex")} == EXPECTED
     for f in tables.glob("*.tex"):
@@ -51,17 +53,20 @@ def test_files_and_headers(tables):
         assert t.count(r"\toprule") == 1 and t.count(r"\bottomrule") == 1
 
 
+@pytest.mark.e2e
 def test_deterministic(tables, tmp_path):
     mrt.main(["--out", str(tmp_path)])
     for f in tables.glob("*.tex"):
         assert f.read_bytes() == (tmp_path / f.name).read_bytes()
 
 
+@pytest.mark.e2e
 def test_cleaning(tables):
     t = (tables / "t3_cleaning.tex").read_text()
     assert r"223\,082" in t and r"225\,745" in t
 
 
+@pytest.mark.e2e
 def test_t4_binary(tables):
     m = json.loads((ROOT / "outputs" / "task4" / "metrics.json").read_text())
     f1 = f"{m['binary_dt_default']['per_class']['DDoS']['f1']:.4f}"
@@ -72,6 +77,7 @@ def test_t4_binary(tables):
     assert len([l for l in lines if r"\textbf{" in l]) == 1
 
 
+@pytest.mark.e2e
 def test_realtime(tables):
     log = (ROOT / "outputs" / "realtime" / "run_log.txt").read_text()
     t = (tables / "t5_realtime.tex").read_text()
@@ -85,6 +91,7 @@ def test_realtime(tables):
     assert "classified & 547 " in t and "DDoS alerts & 0 " in t
 
 
+@pytest.mark.e2e
 def test_top20_order(tables):
     feats = json.loads((ROOT / "artifacts" / "selected_features_binary.json").read_text())["features"]
     body = (tables / "t3_top20.tex").read_text().split(r"\midrule")[1].split(r"\bottomrule")[0]

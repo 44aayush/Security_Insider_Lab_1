@@ -12,7 +12,7 @@ Course: Security Insider Lab I, University of Passau, WiSe 26/27. Group G8.
 ## Quick start
 
 ```bash
-git clone https://github.com/44aayush/SecInsiderLab-1.git && cd SecInsiderLab-1
+git clone https://github.com/44aayush/Security_Insider_Lab_1.git && cd Security_Insider_Lab_1
 git lfs pull
 bash Lab2/run.sh
 bash Lab3/run.sh --quick

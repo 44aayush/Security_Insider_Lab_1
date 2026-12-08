@@ -38,7 +38,7 @@ Lab 2 teaches a small program to tell normal network traffic from a DDoS attack,
 | `scripts/` | The four command-line programs (steps below). |
 | `src/ddosids/` | The code behind the scripts. |
 | `tests/` | Automatic checks that the code works. |
-| `artifacts/` | Generated: cleaned data, train/test split, trained models. |
+| `artifacts/` | Generated: `clean.parquet` and `split_indices.json` are produced by step 2 (not stored in git); the trained models and selected-feature list stay stored. |
 | `outputs/` | Generated: logs, tables and figures for each step. |
 | `report/` | Report and slide sources, plus generated LaTeX tables. |
 | `SS/` | Screenshots used in the report. |
@@ -48,7 +48,7 @@ Lab 2 teaches a small program to tell normal network traffic from a DDoS attack,
 Open a terminal (Ubuntu: Ctrl+Alt+T) and go to the lab folder. All commands below are run from `Lab2/`.
 
 - [ ] **uv** (installs Python and packages for you). Check: `uv --version`. You should see a version number. If not, see [uv installation](https://docs.astral.sh/uv/).
-- [ ] **Python 3.12 via uv.** `uv sync` fetches it automatically if missing. Nothing else to do.
+- [ ] **Python 3.12 via uv.** `uv sync --locked` fetches it automatically if missing. Nothing else to do.
 - [ ] **Git LFS data files.** Run `git lfs pull` so the big CSV files are real data and not tiny placeholder files. Check: `head -c 30 Friday-WorkingHours-Afternoon-DDos.csv`. You should see column names such as `Destination Port`, not the text `version https://git-lfs`.
 
 ## Run it
@@ -69,7 +69,7 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 1. **Install the packages** into a private environment (`.venv`).
 
    ```bash
-   uv sync
+   uv sync --locked
    ```
 
    You should see uv installing packages (first time only).
@@ -77,7 +77,7 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 2. **Task 3: clean the data.** Removes broken, duplicate and useless rows and columns, splits the data 70 % train / 30 % test, and picks the 20 most useful features.
 
    ```bash
-   uv run python scripts/task3_preprocess.py
+   uv run --locked python scripts/task3_preprocess.py
    ```
 
    You should see every cleaning step with its row count, ending with "223082 rows x 59 features". Writes `artifacts/clean.parquet`, `artifacts/split_indices.json`, `artifacts/selected_features_binary.json` and `outputs/task3/`.
@@ -85,7 +85,7 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 3. **Task 4: train and compare four classifiers.**
 
    ```bash
-   uv run python scripts/task4_train.py
+   uv run --locked python scripts/task4_train.py
    ```
 
    You should see one results block per model and a comparison table. Writes `artifacts/models/` and `outputs/task4/` (`comparison.csv`, `metrics.json`, per-model reports and confusion-matrix figures). Each model takes only a few seconds to fit.
@@ -93,7 +93,7 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 4. **Real-time detection.** Feeds the flows of our own recording through the best model, one at a time, and prints a verdict per flow.
 
    ```bash
-   uv run python scripts/realtime_detect.py task2_lab2.pcap_Flow.csv
+   uv run --locked python scripts/realtime_detect.py task2_lab2.pcap_Flow.csv
    ```
 
    You should see one line per flow (`BENIGN` or `DDoS`) and a summary at the end. Writes `outputs/realtime/predictions.csv` and `outputs/realtime/run_log.txt`. Optional flags: `--rate N` (flows per second, default is as fast as possible) and `--model NAME` (default `binary_dt_default`).
@@ -101,7 +101,7 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 5. **Report tables.** Turns the output files into LaTeX tables for the report (it does not retrain anything).
 
    ```bash
-   uv run python scripts/make_report_tables.py
+   uv run --locked python scripts/make_report_tables.py
    ```
 
    Writes `report/tables/*.tex` (use `--out DIR` for another folder).
@@ -109,8 +109,8 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 6. **Tests.** The fast tests use a tiny sample file. The slow ones (e2e) use the full dataset.
 
    ```bash
-   uv run pytest -m "not e2e"
-   uv run pytest -m e2e
+   uv run --locked pytest -m "not e2e"
+   uv run --locked pytest -m e2e
    ```
 
    You should see all tests pass. The e2e run takes noticeably longer.
@@ -125,7 +125,7 @@ latexmk -r latexmkrc_2 -jobname=thesis thesis.tex
 cp thesis.pdf G8.Report2.pdf
 ```
 
-The slides need Node.js and the `pptxgenjs` package (`npm install pptxgenjs`):
+The slides need Node.js and the `pptxgenjs` package (`npm install pptxgenjs`). The colour theme is optional: set `PPTX_THEME_JS` to the path of an `apply_theme.js` file (default: `apply_theme.js` next to `build_deck.js`). Without it the build prints a warning and produces unstyled slides.
 
 ```bash
 cd report/presentation

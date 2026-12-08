@@ -2,7 +2,15 @@
 // Run: cd report/presentation && node build_deck.js
 const path = require("path");
 const pptxgen = require("pptxgenjs");
-const { applyTheme } = require("/home/aayush/.claude/skills/synced/e4cc6236-64d8-44be-b91e-bba57ace04f8_ba5af316-0eaf-43fa-8a67-209d84f411bf/pptx/scripts/apply_theme.js");
+const THEME_JS = process.env.PPTX_THEME_JS || path.join(__dirname, "apply_theme.js");
+let applyTheme;
+try {
+  ({ applyTheme } = require(THEME_JS));
+} catch (err) {
+  if (err.code !== "MODULE_NOT_FOUND") throw err;
+  console.warn("theme not found (set PPTX_THEME_JS); building unstyled");
+  applyTheme = async () => {};
+}
 
 const FDS = path.resolve(__dirname, "../..");
 const P = (...p) => path.join(FDS, ...p);

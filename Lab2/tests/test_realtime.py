@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 from sklearn.metrics import f1_score
 
+from conftest import is_real
 from ddosids import config
 from ddosids.colmap import ISCX_FEATURES, ISCX_TO_V4, META_COLS, map_v4_to_iscx
 from ddosids.models import load_data
@@ -49,8 +50,9 @@ def _v4_frame(x: pd.DataFrame, protocol: int = 6) -> pd.DataFrame:
 
 
 # ---------- header mapping ----------
+@pytest.mark.e2e
 def test_header_maps_all_features():
-    if not FLOWS.exists():
+    if not is_real(FLOWS):
         pytest.skip("Task 2 flow file missing")
     hdr = pd.read_csv(FLOWS, nrows=0)
     mapped = set(map_v4_to_iscx(hdr).columns)
@@ -59,11 +61,12 @@ def test_header_maps_all_features():
     assert set(ISCX_TO_V4.values()) <= set(hdr.columns)
 
 
+@pytest.mark.e2e
 def test_model_inputs_have_v4_source():
-    if not REAL_META.exists():
+    if not is_real(REAL_META):
         pytest.skip("real artifacts/models/meta.json missing")
     feats = json.loads(REAL_META.read_text())["input_features"]
-    if not FLOWS.exists():
+    if not is_real(FLOWS):
         pytest.skip("Task 2 flow file missing")
     hdr = set(pd.read_csv(FLOWS, nrows=0).columns)
     assert all(ISCX_TO_V4[f] in hdr for f in feats)
@@ -158,7 +161,7 @@ def test_parity_with_offline_predict():
     mpath = art / "models" / f"{config.REALTIME_MODEL}.joblib"
     metrics_path = config.OUTPUTS_DIR / "task4" / "metrics.json"
     for f in (art / "clean.parquet", art / "split_indices.json", mpath, metrics_path):
-        if not f.exists():
+        if not is_real(f):
             pytest.skip(f"real artifact missing: {f}")
     df, x, split = load_data(art)
     te = np.asarray(split["test_idx"])
