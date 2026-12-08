@@ -115,7 +115,7 @@ You should see each stage announced with `== ... ==` and the tests pass at the e
 
    You should see all tests pass. The e2e run takes noticeably longer.
 
-### Rebuild the report and slides (optional)
+### Rebuild the report (optional)
 
 The report needs LaTeX (`latexmk`, LuaLaTeX, Biber). The deliverable is `report/G8.Report2.pdf`. The build writes `thesis.pdf`, which is then copied to that name:
 
@@ -123,13 +123,6 @@ The report needs LaTeX (`latexmk`, LuaLaTeX, Biber). The deliverable is `report/
 cd report
 latexmk -r latexmkrc_2 -jobname=thesis thesis.tex
 cp thesis.pdf G8.Report2.pdf
-```
-
-The slides need Node.js and the `pptxgenjs` package (`npm install pptxgenjs`). The colour theme is optional: set `PPTX_THEME_JS` to the path of an `apply_theme.js` file (default: `apply_theme.js` next to `build_deck.js`). Without it the build prints a warning and produces unstyled slides.
-
-```bash
-cd report/presentation
-node build_deck.js
 ```
 
 ## Results
@@ -205,7 +198,6 @@ Read it like this: our own recording contained only ordinary traffic, and the mo
 | Tests skip with "real output files missing" | Run steps 2 to 4 first, or use `bash run.sh`. |
 | Real-time step cannot find models | Run step 3 first; it creates `artifacts/models/`. |
 | LaTeX build fails | Install LaTeX tools, see the Lab 1 README for example packages. |
-| `node build_deck.js` fails with "Cannot find module" | Run `npm install pptxgenjs`. |
 
 ## Read more
 

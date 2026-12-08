@@ -41,8 +41,6 @@ The cheap early drop is why XDP is popular for stopping DDoS floods. It also has
 | [xdp-tools/](xdp-tools/) | Task 5 helper script `install_and_verify.sh` and build logs |
 | [logs/](logs/) | Saved build logs |
 | [SS_T7/](SS_T7/) | Screenshots of the blocklist demo |
-| [docs/](docs/) | Extra notes for the report |
-| [_archive_full_version/](_archive_full_version/) | An older, bigger version. Not used in the report |
 
 ## Before you start
 
