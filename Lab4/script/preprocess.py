@@ -1,8 +1,9 @@
 """Cleaning and 70/15/15 split of the Friday DDoS CSV, projected onto the kernel features.
 
-Ported from ``../Lab3/script/preprocess.py`` (copied and adapted, never imported): the cleaning
-and the split are identical, so the test split holds the same rows. There is no
-scaler: the kernel trees are trained on raw values.
+Ported from ``../Lab3/script/preprocess.py`` (copied and adapted, never imported): the Lab 3
+cleaning is identical. After the projection onto the 10 kernel features, rows are deduplicated on
+(kernel features + label), so no identical row can sit in two splits. The split therefore differs
+from Lab 3 (fewer rows). There is no scaler: the kernel trees are trained on raw values.
 """
 from __future__ import annotations
 
@@ -249,6 +250,33 @@ def _class_counts(y: np.ndarray) -> dict[str, int]:
     return {common.NEGATIVE_LABEL: int((y == 0).sum()), common.POSITIVE_LABEL: int((y == 1).sum())}
 
 
+def dedup_kernel_rows(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Project onto the kernel features and drop duplicate (features + label) rows.
+
+    Args:
+        df: Cleaned DataFrame including Label.
+
+    Returns:
+        The kernel-feature DataFrame plus Label (first occurrences, original order) and a dict
+        with kernel_duplicate_rows, kernel_conflicting_vectors, kernel_shape and
+        kernel_class_counts. Conflicting vectors (same features, both labels) are kept.
+    """
+    kernel = select_kernel_features(df).copy()
+    kernel[LABEL_COL] = df[LABEL_COL]
+    dup = kernel.duplicated()
+    dropped = {"n": int(dup.sum()), "by_class": _label_counts(kernel.loc[dup, LABEL_COL])}
+    kernel = kernel.loc[~dup].reset_index(drop=True)
+    feats = kernel.drop(columns=[LABEL_COL])
+    # After the dedup a repeated feature vector can only carry different labels.
+    conflicting = int(feats[feats.duplicated(keep=False)].drop_duplicates().shape[0])
+    info = {"kernel_duplicate_rows": dropped, "kernel_conflicting_vectors": conflicting,
+            "kernel_shape": [len(kernel), feats.shape[1]],
+            "kernel_class_counts": _label_counts(kernel[LABEL_COL])}
+    log.info("kernel duplicates dropped: %s; conflicting vectors kept: %d; kernel shape %s",
+             dropped, conflicting, info["kernel_shape"])
+    return kernel, info
+
+
 def preprocess(csv_path: Path) -> tuple[KernelSplits, dict[str, Any]]:
     """Load, clean, split and project the CSV onto the kernel features.
 
@@ -263,8 +291,10 @@ def preprocess(csv_path: Path) -> tuple[KernelSplits, dict[str, Any]]:
                                "raw_class_counts": _label_counts(raw[LABEL_COL])}
     df, part = clean(raw)
     summary.update(part)
-    y = encode_labels(df[LABEL_COL])
-    values = select_kernel_features(df).to_numpy(dtype="float64")
+    kernel, part = dedup_kernel_rows(df)
+    summary.update(part)
+    y = encode_labels(kernel[LABEL_COL])
+    values = kernel.drop(columns=[LABEL_COL]).to_numpy(dtype="float64")
     train, val, test = split_data(y)
     splits = KernelSplits(values[train], values[val], values[test], y[train], y[val], y[test],
                           [n for n, _ in common.KERNEL_FEATURES])
