@@ -59,23 +59,39 @@
     "DDoS": 128014,
     "BENIGN": 95068
   },
+  "kernel_duplicate_rows": {
+    "n": 70964,
+    "by_class": {
+      "BENIGN": 54034,
+      "DDoS": 16930
+    }
+  },
+  "kernel_conflicting_vectors": 18,
+  "kernel_shape": [
+    152118,
+    10
+  ],
+  "kernel_class_counts": {
+    "DDoS": 111084,
+    "BENIGN": 41034
+  },
   "split_sizes": {
-    "train": 156157,
-    "val": 33462,
-    "test": 33463
+    "train": 106482,
+    "val": 22818,
+    "test": 22818
   },
   "split_class_counts": {
     "train": {
-      "BENIGN": 66547,
-      "DDoS": 89610
+      "BENIGN": 28724,
+      "DDoS": 77758
     },
     "val": {
-      "BENIGN": 14260,
-      "DDoS": 19202
+      "BENIGN": 6155,
+      "DDoS": 16663
     },
     "test": {
-      "BENIGN": 14261,
-      "DDoS": 19202
+      "BENIGN": 6155,
+      "DDoS": 16663
     }
   },
   "feature_names": [
