@@ -78,8 +78,13 @@ else
   .venv/bin/pytest -m "not kernel and not docker" -q
 fi
 
-echo "== 4/9 Build the XDP object (no root)"
-make -C xdp
+echo "== 4/9 Build the XDP object on the host (optional, no root)"
+# The IDS image compiles the same object in its build stage, so a host without clang can skip this.
+if command -v clang >/dev/null 2>&1; then
+  make -C xdp
+else
+  echo "clang not found: skipping the host build (the IDS image builds the XDP object itself)"
+fi
 
 echo "== 5/9 Build the IDS image"
 docker compose build ids

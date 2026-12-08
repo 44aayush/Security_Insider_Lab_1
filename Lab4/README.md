@@ -85,7 +85,7 @@ Open a terminal (Ubuntu: **Ctrl+Alt+T**). Run all commands from the `Lab4` folde
 | Your user may use Docker without sudo | `docker run --rm hello-world` | "Hello from Docker!" (if not: `sudo usermod -aG docker $USER`, then log out and in) |
 | uv (Python manager, installs Python 3.12) | `uv --version` | a version number |
 | git-lfs (the dataset is a large file) | `git lfs version` | a version number |
-| make, clang, libbpf-dev | `make --version; clang --version; ls /usr/include/bpf/bpf_helpers.h` | versions and the header path |
+| Optional: make, clang, libbpf-dev (only to build the XDP object on the host; `run.sh` skips this step without clang, because the IDS image builds it anyway) | `make --version; clang --version; ls /usr/include/bpf/bpf_helpers.h` | versions and the header path |
 | Task 1 only: xdp-tools | see `xdp_tools/README.md` | |
 
 Install what is missing (Debian/Ubuntu) and uv:

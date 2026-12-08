@@ -34,6 +34,7 @@ SPORT, DPORT = 40000, 80
 BLOCK_NS = 60 * 10**9
 VECTORS_PATH = TEST_VECTORS_PATH
 EVIDENCE_DIR = LAB4_DIR / "outputs" / "kernel"
+REPLAY_EVIDENCE_FLOWS = 100  # flows replayed for the evidence file (half per class)
 TIMING_REPEAT = 100_000
 NS_PER_MS = 1_000_000
 EXPIRY_SLEEP_S = 0.05
@@ -253,7 +254,7 @@ def test_replay_through_xdp_ids(pin: str) -> None:
                     reason="replay pool or kernel model not built")
 def test_replay_evidence(pin: str) -> None:
     """Replay 100 flows; every kernel verdict equals the Python twin's, then record the counts."""
-    truth, by_src = _replay_flows(pin, 100)
+    truth, by_src = _replay_flows(pin, REPLAY_EVIDENCE_FLOWS)
     model = kmodel.load(KERNEL_MODEL_PATH)
     counts: dict[str, dict[str, int]] = {}
     for entry in truth:
@@ -267,7 +268,12 @@ def test_replay_evidence(pin: str) -> None:
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     text = json.dumps(counts, indent=1)
     (EVIDENCE_DIR / "replay_summary.json").write_text(text, encoding="utf-8")
-    assert sum(c["flows"] for c in counts.values()) == 100
+    # A small pool (e.g. the --quick fixture model) can hold fewer than 50 flows of a class.
+    pool = replay.load_pool()
+    expected = sum(min(REPLAY_EVIDENCE_FLOWS // 2, sum(f["label"] == lab for f in pool))
+                   for lab in {f["label"] for f in pool})
+    assert len(truth) == expected
+    assert sum(c["flows"] for c in counts.values()) == expected
 
 
 def _avg_ns(pin: str, frame: bytes) -> int:
