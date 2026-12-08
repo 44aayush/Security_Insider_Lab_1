@@ -1,0 +1,19 @@
+{
+ "iface": "ext0",
+ "model": "ALL",
+ "timespan_s": 60,
+ "started": "2026-12-08T22:56:56",
+ "ended": "2026-12-08T22:57:16",
+ "stats": {
+  "ST_PKTS": 221,
+  "ST_PASS": 221,
+  "ST_DROP": 0,
+  "ST_FLOWS_CLASSIFIED": 36,
+  "ST_FLOWS_MALICIOUS": 0,
+  "ST_BLOCKS_ADDED": 0,
+  "ST_NOT_TRACKED": 0,
+  "ST_BLOCKS_SKIPPED": 0
+ },
+ "flows_classified": 36,
+ "flows_malicious": 0
+}
