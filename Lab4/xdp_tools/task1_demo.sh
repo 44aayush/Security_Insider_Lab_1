@@ -10,6 +10,7 @@ HOST_IP=10.10.0.1
 NS_IP=10.10.0.2
 HTTP_PORT=8000
 HTTP_PID=""
+HTTP_DIR=""
 
 if [[ $EUID -ne 0 ]]; then
     echo "Run as root: sudo $0" >&2
@@ -20,10 +21,13 @@ for tool in xdp-filter xdpdump ip tcpdump python3; do
 done
 
 cleanup() {
+    # Ignore Ctrl-C and a closed pipe (e.g. "| tee" killed) so the teardown always completes.
+    trap '' PIPE INT TERM
     set +e
-    echo "== cleanup =="
+    echo "== cleanup ==" || true
     xdp-filter unload "$HOST_IF" >/dev/null 2>&1
     [[ -n "$HTTP_PID" ]] && kill "$HTTP_PID" 2>/dev/null
+    [[ -n "$HTTP_DIR" ]] && rm -rf "$HTTP_DIR"
     ip netns del "$NS" 2>/dev/null
     ip link del "$HOST_IF" 2>/dev/null
 }
@@ -87,7 +91,9 @@ run in_ns ping -c 3 "$HOST_IP"
 
 banner "6. port filter on TCP $HTTP_PORT"
 # Server inside the netns: the host's ufw drops inbound TCP SYNs on the host side.
-in_ns python3 -m http.server "$HTTP_PORT" --bind "$NS_IP" >/dev/null 2>&1 &
+# Serve an empty temp dir, not the current directory (this script runs as root).
+HTTP_DIR=$(mktemp -d)
+in_ns python3 -m http.server "$HTTP_PORT" --bind "$NS_IP" --directory "$HTTP_DIR" >/dev/null 2>&1 &
 HTTP_PID=$!
 for _ in $(seq 10); do http_get >/dev/null 2>&1 && break; sleep 0.5; done
 run http_get

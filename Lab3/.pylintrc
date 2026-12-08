@@ -1,5 +1,5 @@
 [MAIN]
-# mccabe extension enforces max-complexity (CLAUDE.md 8)
+# mccabe extension enforces max-complexity
 load-plugins=pylint.extensions.mccabe
 # script/ is the import root, so "import common" and "from clf import ..." resolve
 source-roots=script
@@ -10,7 +10,7 @@ recursive=yes
 max-complexity=10
 
 [DESIGN]
-# ModelResult contract, CLAUDE.md 5 (8 fields; the pylint default is 7)
+# ModelResult contract (8 fields; the pylint default is 7)
 max-attributes=8
 
 [TYPECHECK]
@@ -18,5 +18,5 @@ max-attributes=8
 generated-members=torch.*
 
 [BASIC]
-# short names allowed by CLAUDE.md 8
+# short names allowed
 good-names=i,j,k,ex,Run,_,x,y,df,ax,fig

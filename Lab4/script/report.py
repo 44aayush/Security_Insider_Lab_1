@@ -16,7 +16,7 @@ TABLE_COLS = ("accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc", "t
               "fn", "train_time_s", "predict_time_s")
 TABLE_HEAD = ("Model", "Accuracy", "Precision", "Recall", "F1", "Macro-F1", "ROC-AUC", "TP", "TN",
               "FP", "FN", "Train time (s)", "Predict time (s)")
-PARITY_DT_MIN, PARITY_XGB_MIN, PARITY_MARGIN_TOL = 1.0, 0.9999, 1e-3  # CLAUDE.md 5.2
+PARITY_DT_MIN, PARITY_XGB_MIN, PARITY_MARGIN_TOL = 1.0, 0.9999, 1e-3
 
 
 def _table(results: dict[str, dict[str, Any]], split: str) -> list[list[Any]]:
@@ -67,7 +67,7 @@ def write_importance(dt: Any, xgb: Any, names: list[str], path: Path) -> None:
 
 
 def write_parity(result: dict[str, Any], metrics_dir: Path) -> None:
-    """Write parity.json and parity_mismatches.csv, and warn if the AC of CLAUDE.md 5.2 fails.
+    """Write parity.json and parity_mismatches.csv, and warn if the parity criteria fail.
 
     Args:
         result: Output of ``em.parity`` (mismatch rows are removed from the JSON).

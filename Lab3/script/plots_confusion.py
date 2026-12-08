@@ -1,4 +1,4 @@
-"""Confusion-matrix figures on the test split (Task 3, CLAUDE.md 5.1).
+"""Confusion-matrix figures on the test split (Task 3).
 
 Writes ``confusion_grid_counts`` (raw counts), ``confusion_grid_normalized``
 (row-normalised rates, 0-1 with 4 decimals) and one ``confusion_<key>`` per model.

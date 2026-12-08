@@ -1,44 +1,44 @@
-NAME            IMAGE                 COMMAND                  SERVICE   CREATED         STATUS         PORTS
-lab4-apache-1   httpd:2.4-alpine      "httpd-foreground"       apache    3 hours ago     Up 6 seconds   80/tcp
-lab4-client-1   alpine:3              "sh /client_traffic.…"   client    3 hours ago     Up 5 seconds   
-lab4-ids-1      lab4-ids:latest       "/usr/local/bin/ids_…"   ids       7 seconds ago   Up 6 seconds   
-lab4-nginx-1    nginx:stable-alpine   "/docker-entrypoint.…"   nginx     3 hours ago     Up 6 seconds   80/tcp
-lab4-pinger-1   alpine:3              "sleep infinity"         pinger    3 hours ago     Up 7 seconds   
+NAME            IMAGE                 COMMAND                  SERVICE   CREATED          STATUS          PORTS
+lab4-apache-1   httpd:2.4-alpine      "httpd-foreground"       apache    19 seconds ago   Up 19 seconds   80/tcp
+lab4-client-1   alpine:3              "sh /client_traffic.…"   client    19 seconds ago   Up 18 seconds   
+lab4-ids-1      lab4-ids:latest       "/usr/local/bin/ids_…"   ids       19 seconds ago   Up 18 seconds   
+lab4-nginx-1    nginx:stable-alpine   "/docker-entrypoint.…"   nginx     19 seconds ago   Up 18 seconds   80/tcp
+lab4-pinger-1   alpine:3              "sleep infinity"         pinger    19 seconds ago   Up 19 seconds   
 PING nginx (172.28.2.10): 56 data bytes
-64 bytes from 172.28.2.10: seq=0 ttl=64 time=0.157 ms
-64 bytes from 172.28.2.10: seq=1 ttl=64 time=0.155 ms
-64 bytes from 172.28.2.10: seq=2 ttl=64 time=0.186 ms
+64 bytes from 172.28.2.10: seq=0 ttl=64 time=0.341 ms
+64 bytes from 172.28.2.10: seq=1 ttl=64 time=0.106 ms
+64 bytes from 172.28.2.10: seq=2 ttl=64 time=0.099 ms
 
 --- nginx ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 0.155/0.166/0.186 ms
+round-trip min/avg/max = 0.099/0.182/0.341 ms
 PASS: ping nginx
 PING apache (172.28.2.11): 56 data bytes
-64 bytes from 172.28.2.11: seq=0 ttl=64 time=0.130 ms
-64 bytes from 172.28.2.11: seq=1 ttl=64 time=0.086 ms
-64 bytes from 172.28.2.11: seq=2 ttl=64 time=0.170 ms
+64 bytes from 172.28.2.11: seq=0 ttl=64 time=0.060 ms
+64 bytes from 172.28.2.11: seq=1 ttl=64 time=0.107 ms
+64 bytes from 172.28.2.11: seq=2 ttl=64 time=0.100 ms
 
 --- apache ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 0.086/0.128/0.170 ms
+round-trip min/avg/max = 0.060/0.089/0.107 ms
 PASS: ping apache
 PING 172.28.2.10 (172.28.2.10): 56 data bytes
-64 bytes from 172.28.2.10: seq=0 ttl=64 time=0.324 ms
-64 bytes from 172.28.2.10: seq=1 ttl=64 time=0.133 ms
-64 bytes from 172.28.2.10: seq=2 ttl=64 time=0.184 ms
+64 bytes from 172.28.2.10: seq=0 ttl=64 time=0.112 ms
+64 bytes from 172.28.2.10: seq=1 ttl=64 time=0.101 ms
+64 bytes from 172.28.2.10: seq=2 ttl=64 time=0.100 ms
 
 --- 172.28.2.10 ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 0.133/0.213/0.324 ms
+round-trip min/avg/max = 0.100/0.104/0.112 ms
 PASS: ping 172.28.2.10
 PING 172.28.2.11 (172.28.2.11): 56 data bytes
-64 bytes from 172.28.2.11: seq=0 ttl=64 time=0.063 ms
-64 bytes from 172.28.2.11: seq=1 ttl=64 time=0.177 ms
-64 bytes from 172.28.2.11: seq=2 ttl=64 time=0.164 ms
+64 bytes from 172.28.2.11: seq=0 ttl=64 time=0.954 ms
+64 bytes from 172.28.2.11: seq=1 ttl=64 time=0.102 ms
+64 bytes from 172.28.2.11: seq=2 ttl=64 time=0.102 ms
 
 --- 172.28.2.11 ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 0.063/0.134/0.177 ms
+round-trip min/avg/max = 0.102/0.386/0.954 ms
 PASS: ping 172.28.2.11
 <!DOCTYPE html>
 <html>

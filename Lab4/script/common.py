@@ -1,6 +1,6 @@
 """Shared constants and logging setup for Lab 4 (stdlib only; host and IDS image).
 
-Mirrors the C contract of ``xdp/lab4_common.h`` (CLAUDE.md 5.3); ``tests/test_consistency.py``
+Mirrors the C contract of ``xdp/lab4_common.h``; ``tests/test_consistency.py``
 compares the two. Constants and logging follow ``../Lab3/script/common.py`` (copied and adapted).
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ NEGATIVE_LABEL, POSITIVE_LABEL = "BENIGN", "DDoS"  # encoded 0 / 1
 DROP_DUPLICATES = True
 IDENTICAL_ATOL = 1e-6
 
-# Kernel features: (CIC column, scale s); index order is the contract (CLAUDE.md 5.1).
+# Kernel features: (CIC column, scale s); index order is the contract.
 KERNEL_FEATURES: tuple[tuple[str, int], ...] = (
     ("Total Fwd Packets", 1),
     ("Total Length of Fwd Packets", 1),
@@ -38,7 +38,7 @@ KERNEL_FEATURES: tuple[tuple[str, int], ...] = (
     ("act_data_pkt_fwd", 1),
 )
 
-# Mirrors of xdp/lab4_common.h (CLAUDE.md 5.3).
+# Mirrors of xdp/lab4_common.h.
 N_FEATURES = 10
 MAX_NODES = 8192
 MAX_TREES = 64  # roots[0] = DT, roots[1..n] = XGB trees
@@ -47,22 +47,24 @@ LEAF_SHIFT = 16
 CLASSIFY_MIN_PKTS = 8
 MAX_FLOWS = 65536
 MAX_BLOCKED = 65536
+MAX_NEVER_BLOCK = 256
 N_TEST_VECS = 1024
 MODE_OFF, MODE_DT, MODE_XGB, MODE_ALL = 0, 1, 2, 3
 V_NORMAL, V_MALICIOUS, V_NONE = 0, 1, 255
 STAT_NAMES: tuple[str, ...] = ("ST_PKTS", "ST_PASS", "ST_DROP", "ST_FLOWS_CLASSIFIED",
-                               "ST_FLOWS_MALICIOUS", "ST_BLOCKS_ADDED", "ST_NOT_TRACKED")
+                               "ST_FLOWS_MALICIOUS", "ST_BLOCKS_ADDED", "ST_NOT_TRACKED",
+                               "ST_BLOCKS_SKIPPED")
 N_STATS = len(STAT_NAMES)
 MODEL_MODES = {"DT": MODE_DT, "XGB": MODE_XGB, "ALL": MODE_ALL}
 
-# Model selection (CLAUDE.md 4.4, O4, D6).
+# Model selection.
 DT_DEPTHS = (6, 8, 10)
 XGB_TREES = 20
 XGB_DEPTHS = (4, 5, 6)
 XGB_LR = 0.1
 DEPTH_F1_TOL = 0.0005
 
-# Dataset replay (CLAUDE.md D8).
+# Dataset replay.
 REPLAY_POOL_PATH = MODELS_DIR / "replay_flows.json"
 REPLAY_PER_CLASS = 500
 REPLAY_MAX_PKTS = 32

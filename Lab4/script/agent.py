@@ -1,6 +1,6 @@
 """Real-time agent: loads the XDP program, polls its maps and reports classified flows.
 
-Stdlib only (CLAUDE.md 4.4, 5.5, O8). The kernel does capture, classification and filtering; this
+Stdlib only. The kernel does capture, classification and filtering; this
 module only configures it through bpftool and displays results. One capture per interface is
 enforced with a non-blocking flock that the kernel drops when the process dies.
 """
@@ -20,7 +20,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, TextIO
+from typing import Any, Callable, Sequence, TextIO
 
 import bpf_ctl
 import flowview
@@ -28,8 +28,7 @@ import kmodel
 import replay
 from common import (BPF_OBJ, DEFAULT_BLOCK_S, DEFAULT_IFACE, DEFAULT_OUT, DEFAULT_TIMESPAN_S,
                     KERNEL_MODEL_PATH, MAX_REPLAY, MAX_TIMESPAN_S, MGMT_IFACE, MODEL_MODES,
-                    PIN_DIR,
-                    POLL_INTERVAL_S, V_MALICIOUS, setup_logging)
+                    LOG_FILE_NAME, PIN_DIR, POLL_INTERVAL_S, V_MALICIOUS, setup_logging)
 
 LOG = logging.getLogger(__name__)
 LOCK_DIR = Path("/run")
@@ -64,8 +63,10 @@ def validate_iface(name: str) -> str:
 class Session:  # pylint: disable=too-many-instance-attributes  # config + lock + replay hosts
     """One XDP capture on one interface (context manager; always detaches and unpins)."""
 
-    def __init__(self, iface: str, model: str = "ALL", model_file: Path = KERNEL_MODEL_PATH,
-                 block_s: int = DEFAULT_BLOCK_S, xdp_mode: str = "skb") -> None:
+    # pylint: disable-next=too-many-arguments  # webui/CLI contract
+    def __init__(self, iface: str, model: str = "ALL",
+                 model_file: Path = KERNEL_MODEL_PATH, block_s: int = DEFAULT_BLOCK_S,
+                 xdp_mode: str = "skb", *, never_block: Sequence[str] = ()) -> None:
         """Validate the arguments; nothing touches the kernel until `start`.
 
         Args:
@@ -74,10 +75,16 @@ class Session:  # pylint: disable=too-many-instance-attributes  # config + lock 
             model_file: Kernel model JSON.
             block_s: Block duration in seconds.
             xdp_mode: "skb" or "native".
+            never_block: IPv4 CIDRs that are never blocked or dropped.
+
+        Raises:
+            ValueError: Invalid interface or CIDR.
         """
         self.iface = validate_iface(iface)
         self.model = model.upper()
         self.model_file, self.block_s, self.xdp_mode = model_file, block_s, xdp_mode
+        self.never_block = tuple(never_block)
+        kmodel.never_block_lines(self.never_block, PIN_DIR)  # validate now, not at start
         self.pin = f"{PIN_DIR}/{self.iface}"
         self._lock_fd: int | None = None
         self._hosts: set[int] = set()  # replay sources already used
@@ -106,6 +113,8 @@ class Session:  # pylint: disable=too-many-instance-attributes  # config + lock 
             bpf_ctl.batch(kmodel.batch_lines(model, self.pin))
             mode = MODEL_MODES[self.model]
             bpf_ctl.batch([kmodel.config_line(mode, model, self.block_s * NS_PER_S, self.pin)])
+            if self.never_block:
+                bpf_ctl.batch(kmodel.never_block_lines(self.never_block, self.pin))
             bpf_ctl.detach(self.iface)
             bpf_ctl.attach(self.iface, self.pin, self.xdp_mode)
         except Exception:
@@ -157,16 +166,35 @@ class Session:  # pylint: disable=too-many-instance-attributes  # config + lock 
         self.stop()
 
 
+def _owner_ids() -> tuple[int, int] | None:
+    """Read LAB4_UID/LAB4_GID.
+
+    Returns:
+        (uid, gid) when both are set, else None.
+
+    Raises:
+        ValueError: A set value is not a non-negative integer.
+    """
+    uid, gid = os.environ.get("LAB4_UID"), os.environ.get("LAB4_GID")
+    if not (uid and gid):
+        return None
+    for name, text in (("LAB4_UID", uid), ("LAB4_GID", gid)):
+        if not text.isascii() or not text.isdigit():
+            raise ValueError(f"{name} must be a non-negative integer, got {text!r}")
+    return int(uid), int(gid)
+
+
 def _chown(paths: list[Path]) -> None:
     """Give files written as root to LAB4_UID/LAB4_GID when both are set.
 
     Args:
-        paths: Files and directories to chown.
+        paths: Files and directories to chown; missing files are skipped.
     """
-    uid, gid = os.environ.get("LAB4_UID"), os.environ.get("LAB4_GID")
-    if uid and gid:
+    ids = _owner_ids()
+    if ids:
         for path in paths:
-            os.chown(path, int(uid), int(gid))
+            if path.exists():
+                os.chown(path, *ids)
 
 
 def emit_changes(rows: list[flowview.FlowRow], seen: dict[FlowKey, tuple[str, str]],
@@ -207,7 +235,7 @@ def _bounded(low: int, high: int) -> Callable[[str], int]:
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    """Parse the command line (CLAUDE.md 5.5).
+    """Parse the command line.
 
     Args:
         argv: Arguments without the program name.
@@ -224,6 +252,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--replay", type=_bounded(0, MAX_REPLAY), default=0,
                    help="dataset flows replayed through the kernel program (half per class)")
     p.add_argument("--xdp-mode", choices=["skb", "native"], default="skb")
+    p.add_argument("--never-block", action="append", default=[], metavar="CIDR",
+                   type=kmodel.ipv4_cidr,
+                   help="IPv4 CIDR that is never blocked or dropped (repeatable)")
     p.add_argument("--out", type=Path, default=DEFAULT_OUT / "realtime")
     return p.parse_args(argv)
 
@@ -243,7 +274,8 @@ def _capture(args: argparse.Namespace, base: Path, stop: threading.Event,
     """
     stats: dict[str, int] = {}
     truth: list[dict[str, Any]] = []
-    session = Session(args.iface, args.model, args.model_file, args.block_seconds, args.xdp_mode)
+    session = Session(args.iface, args.model, args.model_file, args.block_seconds, args.xdp_mode,
+                      never_block=args.never_block)
     with session, open(f"{base}.jsonl", "w", encoding="utf-8") as sink:
         sched = replay.Schedule(replay.pick(args.replay) if args.replay else [], args.timespan,
                                 random.Random())
@@ -260,6 +292,41 @@ def _capture(args: argparse.Namespace, base: Path, stop: threading.Event,
     return stats
 
 
+def _write_summary(args: argparse.Namespace, base: Path, started: datetime,
+                   stats: dict[str, int], seen: dict[FlowKey, tuple[str, str]]) -> None:
+    """Write the run summary JSON.
+
+    Args:
+        args: Parsed command line.
+        base: Output path prefix.
+        started: Start time of the run.
+        stats: Last stats read.
+        seen: Reported flows.
+    """
+    bad = flowview.VERDICT_NAMES[V_MALICIOUS]
+    summary = {"iface": args.iface, "model": args.model, "timespan_s": args.timespan,
+               "started": started.isoformat(timespec="seconds"),
+               "ended": datetime.now().isoformat(timespec="seconds"), "stats": stats,
+               "flows_classified": len(seen),
+               "flows_malicious": sum(res == bad for res, _ in seen.values())}
+    Path(f"{base}_summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+
+
+def _chown_outputs(args: argparse.Namespace, base: Path) -> None:
+    """Chown every output of a run (missing ones are skipped); errors are logged, not raised.
+
+    Args:
+        args: Parsed command line.
+        base: Output path prefix.
+    """
+    paths = [args.out, args.out / LOG_FILE_NAME, Path(f"{base}.jsonl"),
+             Path(f"{base}_summary.json"), Path(f"{base}_replay.json")]
+    try:
+        _chown(paths)
+    except (ValueError, OSError) as exc:
+        LOG.error("chown failed: %s", exc)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run one capture for `--timespan` seconds (or until SIGINT/SIGTERM).
 
@@ -270,6 +337,11 @@ def main(argv: list[str] | None = None) -> int:
         0 on success, 1 if the capture could not start or failed.
     """
     args = parse_args(argv)
+    try:
+        _owner_ids()  # fail before touching the kernel, not after the capture
+    except ValueError as exc:
+        LOG.error("%s", exc)
+        return 1
     stop = threading.Event()
     old = {s: signal.signal(s, lambda _n, _f: stop.set()) for s in (signal.SIGINT, signal.SIGTERM)}
     started = datetime.now()
@@ -279,21 +351,15 @@ def main(argv: list[str] | None = None) -> int:
         args.out.mkdir(parents=True, exist_ok=True)
         setup_logging(args.out)
         stats = _capture(args, base, stop, seen)
+        _write_summary(args, base, started, stats, seen)
     except (RuntimeError, ValueError, OSError) as exc:
         LOG.error("capture failed: %s", exc)
         return 1
     finally:
         for sig, handler in old.items():
             signal.signal(sig, handler)
-    bad = flowview.VERDICT_NAMES[V_MALICIOUS]
-    summary = {"iface": args.iface, "model": args.model, "timespan_s": args.timespan,
-               "started": started.isoformat(timespec="seconds"),
-               "ended": datetime.now().isoformat(timespec="seconds"), "stats": stats,
-               "flows_classified": len(seen),
-               "flows_malicious": sum(res == bad for res, _ in seen.values())}
-    Path(f"{base}_summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
-    extra = [Path(f"{base}_replay.json")] if args.replay else []
-    _chown([args.out, Path(f"{base}.jsonl"), Path(f"{base}_summary.json"), *extra])
+        # Also after a failed run: whatever was written as root must belong to the user.
+        _chown_outputs(args, base)
     return 0
 
 

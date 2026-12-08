@@ -1,11 +1,11 @@
-"""Thin bpftool wrapper for Lab 4 user space (stdlib only; CLAUDE.md 5.5, O8).
+"""Thin bpftool wrapper for Lab 4 user space (stdlib only).
 
 Every call is an argument list handed to ``subprocess.run`` (never a shell). A failing command
 raises ``RuntimeError`` carrying the command and its stderr.
 
-Caveat: the JSON key names of ``bpftool -j prog run`` are not yet verified against real output
-(T4.4). `prog_run` therefore parses defensively: it accepts a dict or a one-element list and
-expects the keys "retval" and "duration" (average ns); anything else raises ``RuntimeError``.
+Caveat: the JSON key names of ``bpftool -j prog run`` are not yet verified against real output.
+`prog_run` therefore parses defensively: it accepts a dict or a one-element list and expects the
+keys "retval" and "duration" (average ns); anything else raises ``RuntimeError``.
 """
 from __future__ import annotations
 
@@ -72,15 +72,16 @@ def batch(lines: list[str]) -> None:
 
 
 def detach(iface: str) -> None:
-    """Detach any generic-mode XDP program from `iface`; errors are ignored.
+    """Detach any generic or native XDP program from `iface`; errors are ignored.
 
     Args:
         iface: Interface name.
     """
-    try:
-        run([BPFTOOL, "net", "detach", "xdpgeneric", "dev", iface])
-    except RuntimeError as exc:
-        LOG.debug("detach ignored: %s", exc)
+    for kind in ATTACH_MODES.values():
+        try:
+            run([BPFTOOL, "net", "detach", kind, "dev", iface])
+        except RuntimeError as exc:
+            LOG.debug("detach %s ignored: %s", kind, exc)
 
 
 def attach(iface: str, pin_dir: str, mode: str = "skb") -> None:

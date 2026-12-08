@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0
-/* Lab 4: in-kernel DDoS detection and filtering (CLAUDE.md 4.1, 5.1-5.3).
+/* Lab 4: in-kernel DDoS detection and filtering.
  * Program xdp_ids: parse, per-flow counters, DT/XGB tree walk, source blocklist.
  * Program classify_test: runs the same classifier on test_vecs[] for parity tests.
- * Fail-open: every internal error returns XDP_PASS. */
+ * Fail-open: every internal error returns XDP_PASS (never a drop) and, for a failed XGB tree
+ * walk, a Normal verdict. A failed DT walk yields leaf 0 = Normal.
+ * Order in xdp_ids: parse_l3 (valid IPv4 header, else PASS) -> blocklist (every IPv4 packet of a
+ * blocked source is dropped, whatever its protocol or L4 validity) -> parse_l4 (TCP/UDP, else
+ * PASS) -> flowmeter -> classification.
+ * Stats: ST_PKTS counts valid IPv4 packets (parse_l3 ok); ST_NOT_TRACKED counts packets that were
+ * passed untracked (non-IPv4, bad IPv4 header, or bad/unsupported L4 and not blocked);
+ * ST_PASS + ST_DROP counts every packet. */
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/in.h>
@@ -19,6 +26,10 @@
 #define TCP_FIN 0x01
 #define TCP_RST 0x04
 #define NS_PER_UNIT 1000 /* milli-bytes scale of the mean packet length */
+#define IP_VERSION 4
+#define IP_TOT_LEN_MASK 0xFFFF /* tot_len is 16 bits */
+#define IP_MIN_IHL 5 /* words */
+#define TCP_MIN_DOFF 5 /* words */
 
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
@@ -54,6 +65,15 @@ struct {
 	__type(key, __u32);
 	__type(value, __u64);
 } blocklist SEC(".maps");
+
+/* Sources that are never blocked or dropped (operator allowlist, e.g. gateways). */
+struct {
+	__uint(type, BPF_MAP_TYPE_LPM_TRIE);
+	__uint(map_flags, BPF_F_NO_PREALLOC);
+	__uint(max_entries, MAX_NEVER_BLOCK);
+	__type(key, struct lpm_v4_key);
+	__type(value, __u8);
+} never_block SEC(".maps");
 
 struct {
 	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
@@ -94,6 +114,7 @@ struct pkt_info {
 struct xgb_ctx {
 	const __s64 *x;
 	__s64 sum;
+	int failed; /* set when any tree walk or root lookup failed */
 };
 
 /* Purpose: increment one per-CPU counter. Inputs: stat index. */
@@ -106,8 +127,9 @@ static __always_inline void stat_inc(__u32 idx)
 }
 
 /* Purpose: walk one tree with integer thresholds (left iff x <= T).
- * Inputs: root node index, feature vector. Return: leaf value; 0 on any error (fail open). */
-static __always_inline __s32 walk_tree(__u32 root, const __s64 *x)
+ * Inputs: root node index, feature vector, error flag. Return: leaf value; on any error 0 and
+ * *err = 1 (the caller decides how to fail open). */
+static __always_inline __s32 walk_tree(__u32 root, const __s64 *x, int *err)
 {
 	__u32 idx = root;
 
@@ -115,16 +137,21 @@ static __always_inline __s32 walk_tree(__u32 root, const __s64 *x)
 	for (int step = 0; step <= MAX_TREE_DEPTH; step++) {
 		struct tree_node *n = bpf_map_lookup_elem(&nodes, &idx);
 
-		if (!n) /* idx out of range or map not loaded */
+		if (!n) { /* idx out of range or map not loaded */
+			*err = 1;
 			return 0;
+		}
 		if (n->feature < 0)
 			return n->leaf;
 		__u32 f = n->feature;
 
-		if (f >= N_FEATURES) /* bounds the variable stack/map offset */
+		if (f >= N_FEATURES) { /* bounds the variable stack/map offset */
+			*err = 1;
 			return 0;
+		}
 		idx = x[f] <= n->threshold ? n->left : n->right;
 	}
+	*err = 1; /* bound exhausted without reaching a leaf */
 	return 0;
 }
 
@@ -137,7 +164,9 @@ static long xgb_cb(__u32 i, void *data)
 	__u32 *root = bpf_map_lookup_elem(&roots, &k);
 
 	if (root)
-		c->sum += walk_tree(*root, c->x);
+		c->sum += walk_tree(*root, c->x, &c->failed);
+	else
+		c->failed = 1;
 	return 0;
 }
 
@@ -147,21 +176,28 @@ static __always_inline __u32 dt_classify(const __s64 *x)
 	__u32 zero = 0;
 	__u32 *root = bpf_map_lookup_elem(&roots, &zero);
 
+	int err = 0;
+	__s32 leaf;
+
 	if (!root)
 		return V_NORMAL;
-	return walk_tree(*root, x) > 0 ? V_MALICIOUS : V_NORMAL;
+	leaf = walk_tree(*root, x, &err);
+	if (err) /* explicit fail open: a broken walk is Normal */
+		return V_NORMAL;
+	return leaf > 0 ? V_MALICIOUS : V_NORMAL;
 }
 
-/* Purpose: XGBoost margin (fixed point, 2^LEAF_SHIFT). Inputs: config, feature vector.
- * Return: base margin plus the sum of all tree leaves. */
-static __always_inline __s64 xgb_margin(const struct ids_config *cfg, const __s64 *x)
+/* Purpose: XGBoost margin (fixed point, 2^LEAF_SHIFT). Inputs: config, feature vector, error flag.
+ * Return: base margin plus the sum of all tree leaves; *failed = 1 if any walk failed. */
+static __always_inline __s64 xgb_margin(const struct ids_config *cfg, const __s64 *x, int *failed)
 {
-	struct xgb_ctx c = { .x = x, .sum = 0 };
+	struct xgb_ctx c = { .x = x, .sum = 0, .failed = 0 };
 	__u32 n = cfg->n_xgb_trees;
 
 	if (n > MAX_TREES) /* cap: roots has MAX_TREES + 1 slots */
 		n = MAX_TREES;
 	bpf_loop(n, xgb_cb, &c, 0);
+	*failed = c.failed;
 	return cfg->xgb_base_margin + c.sum;
 }
 
@@ -177,8 +213,11 @@ static __always_inline __u32 classify(const struct ids_config *cfg, __u32 mode, 
 	if (mode & MODE_DT)
 		*dt = dt_classify(x);
 	if (mode & MODE_XGB) {
-		*margin = xgb_margin(cfg, x);
-		*xgb = *margin > 0 ? V_MALICIOUS : V_NORMAL; /* exact 0 is Normal */
+		int failed = 0;
+
+		*margin = xgb_margin(cfg, x, &failed);
+		/* exact 0 is Normal; a failed walk forces Normal (fail open), and so ALL is Normal */
+		*xgb = (!failed && *margin > 0) ? V_MALICIOUS : V_NORMAL;
 	}
 	if (mode == MODE_DT)
 		return *dt;
@@ -187,39 +226,56 @@ static __always_inline __u32 classify(const struct ids_config *cfg, __u32 mode, 
 	return (*dt == V_MALICIOUS && *xgb == V_MALICIOUS) ? V_MALICIOUS : V_NORMAL;
 }
 
-/* Purpose: parse Ethernet/IPv4/TCP|UDP with bounds checks (step 1).
- * Inputs: xdp context, output. Return: 0 if tracked, -1 for anything else. */
-static __always_inline int parse_pkt(struct xdp_md *ctx, struct pkt_info *p)
+/* Purpose: parse Ethernet and the IPv4 header with bounds checks (step 1a).
+ * Inputs: xdp context, output (saddr, daddr, proto filled). Return: the IPv4 header, or NULL for
+ * non-IPv4, truncated headers, version != 4 or ihl < 5. */
+static __always_inline struct iphdr *parse_l3(struct xdp_md *ctx, struct pkt_info *p)
 {
 	void *data = (void *)(long)ctx->data;
 	void *data_end = (void *)(long)ctx->data_end;
 	struct ethhdr *eth = data;
 	struct iphdr *ip;
-	void *l4;
-	__u32 ihl_bytes, l4len;
-	__s32 payload;
 
 	if ((void *)(eth + 1) > data_end)
-		return -1;
+		return NULL;
 	if (eth->h_proto != bpf_htons(ETH_P_IP))
-		return -1;
+		return NULL;
 	ip = (void *)(eth + 1);
 	if ((void *)(ip + 1) > data_end)
-		return -1;
-	if (ip->ihl < 5 || (ip->frag_off & bpf_htons(IP_FRAG_MASK)))
-		return -1;
-	ihl_bytes = ip->ihl * 4;
-	l4 = (void *)ip + ihl_bytes;
+		return NULL;
+	if (ip->version != IP_VERSION || ip->ihl < IP_MIN_IHL)
+		return NULL;
 	__builtin_memset(p, 0, sizeof(*p));
 	p->key.saddr = ip->saddr;
 	p->key.daddr = ip->daddr;
 	p->key.proto = ip->protocol;
+	return ip;
+}
+
+/* Purpose: parse the transport header and payload size (step 1b), after the blocklist check.
+ * Inputs: xdp context, IPv4 header from parse_l3, output. Return: 0 if tracked, -1 for fragments,
+ * tot_len beyond the frame, other protocols, truncated or inconsistent L4. */
+static __always_inline int parse_l4(struct xdp_md *ctx, struct iphdr *ip, struct pkt_info *p)
+{
+	void *data_end = (void *)(long)ctx->data_end;
+	__u32 ihl_bytes = ip->ihl * 4, tot_len = bpf_ntohs(ip->tot_len), l4len;
+	void *l4 = (void *)ip + ihl_bytes;
+	__s32 payload;
+
+	if (ip->frag_off & bpf_htons(IP_FRAG_MASK))
+		return -1;
+	/* The compiler knows ntohs() fits 16 bits and drops a plain mask, but the verifier does not
+	 * track byte swaps: the empty asm keeps the mask so the pointer math below has a bound. */
+	asm volatile("" : "+r"(tot_len));
+	tot_len &= IP_TOT_LEN_MASK;
+	if ((void *)ip + tot_len > data_end) /* tot_len claims more than the frame holds */
+		return -1;
 	if (ip->protocol == IPPROTO_TCP) {
 		struct tcphdr *tcp = l4;
 
 		if ((void *)(tcp + 1) > data_end) /* also covers the flag octet read below */
 			return -1;
-		if (tcp->doff < 5)
+		if (tcp->doff < TCP_MIN_DOFF)
 			return -1;
 		l4len = tcp->doff * 4;
 		p->key.sport = bpf_ntohs(tcp->source);
@@ -236,7 +292,7 @@ static __always_inline int parse_pkt(struct xdp_md *ctx, struct pkt_info *p)
 	} else {
 		return -1;
 	}
-	payload = (__s32)bpf_ntohs(ip->tot_len) - (__s32)ihl_bytes - (__s32)l4len;
+	payload = (__s32)tot_len - (__s32)ihl_bytes - (__s32)l4len;
 	if (payload < 0) /* inconsistent lengths: not tracked */
 		return -1;
 	p->payload = payload;
@@ -247,12 +303,12 @@ static __always_inline int parse_pkt(struct xdp_md *ctx, struct pkt_info *p)
 static __always_inline void flow_update(struct flow_state *st, const struct pkt_info *p, __u64 now)
 {
 	if (st->pkts == 1) {
-		__u64 iat = now - st->last_ns;
+		__u64 iat = now > st->last_ns ? now - st->last_ns : 0; /* clamp: never wrap */
 
 		st->iat_max_ns = iat; /* second packet sets both */
 		st->iat_min_ns = iat;
 	} else if (st->pkts > 1) {
-		__u64 iat = now - st->last_ns;
+		__u64 iat = now > st->last_ns ? now - st->last_ns : 0; /* clamp: never wrap */
 
 		if (iat > st->iat_max_ns)
 			st->iat_max_ns = iat;
@@ -271,10 +327,10 @@ static __always_inline void flow_update(struct flow_state *st, const struct pkt_
 	st->tcp_flags |= p->tcp_flags;
 }
 
-/* Purpose: build the 10 kernel features of CLAUDE.md 5.1. Inputs: state, output vector. */
+/* Purpose: build the 10 kernel features (same order as common.KERNEL_FEATURES). Inputs: state, output vector. */
 static __always_inline void build_features(const struct flow_state *st, __s64 *x)
 {
-	__u64 span = st->last_ns - st->first_ns;
+	__u64 span = st->last_ns > st->first_ns ? st->last_ns - st->first_ns : 0; /* clamp */
 
 	x[0] = st->pkts;
 	x[1] = st->bytes;
@@ -293,13 +349,15 @@ SEC("xdp")
 int xdp_ids(struct xdp_md *ctx)
 {
 	struct pkt_info p;
+	struct iphdr *ip;
 	struct flow_state *st;
 	struct ids_config *cfg;
 	__u32 zero = 0, dt, xgb, verdict;
 	__s64 margin, x[N_FEATURES];
 	__u64 now, *expiry;
 
-	if (parse_pkt(ctx, &p) < 0) {
+	ip = parse_l3(ctx, &p);
+	if (!ip) { /* not IPv4 or malformed IPv4 header: never filtered */
 		stat_inc(ST_NOT_TRACKED);
 		stat_inc(ST_PASS);
 		return XDP_PASS;
@@ -314,6 +372,12 @@ int xdp_ids(struct xdp_md *ctx)
 			return XDP_DROP;
 		}
 		bpf_map_delete_elem(&blocklist, &p.key.saddr);
+	}
+
+	if (parse_l4(ctx, ip, &p) < 0) { /* only now: blocked sources were dropped above */
+		stat_inc(ST_NOT_TRACKED);
+		stat_inc(ST_PASS);
+		return XDP_PASS;
 	}
 
 	st = bpf_map_lookup_elem(&flows, &p.key);
@@ -352,10 +416,16 @@ int xdp_ids(struct xdp_md *ctx)
 
 	if (verdict == V_MALICIOUS) {
 		__u64 until = now + cfg->block_ns;
+		struct lpm_v4_key nb = { .prefixlen = 32, .addr = p.key.saddr };
 
+		stat_inc(ST_FLOWS_MALICIOUS);
+		if (bpf_map_lookup_elem(&never_block, &nb)) { /* verdict is kept, but no block, no drop */
+			stat_inc(ST_BLOCKS_SKIPPED);
+			stat_inc(ST_PASS);
+			return XDP_PASS;
+		}
 		bpf_map_update_elem(&blocklist, &p.key.saddr, &until, BPF_ANY);
 		stat_inc(ST_BLOCKS_ADDED);
-		stat_inc(ST_FLOWS_MALICIOUS);
 		stat_inc(ST_DROP);
 		return XDP_DROP;
 	}

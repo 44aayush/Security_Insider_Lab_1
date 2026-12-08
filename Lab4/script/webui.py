@@ -1,4 +1,4 @@
-"""Web UI for the real-time cycle (Task 3; stdlib only; CLAUDE.md 5.5).
+"""Web UI for the real-time cycle (Task 3; stdlib only).
 
 One page (web/index.html) plus a small JSON API. One capture runs at a time, in a daemon thread
 that polls an agent.Session; the kernel does all classification and filtering.
@@ -10,15 +10,18 @@ import dataclasses
 import json
 import logging
 import random
+import signal
 import sys
 import threading
 import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from types import FrameType
+from typing import Any, Callable, Sequence
 
 import agent
 import flowview
+import kmodel
 import replay
 from common import (DEFAULT_IFACE, DEFAULT_REPLAY_UI, LAB4_DIR, MAX_REPLAY, MAX_TIMESPAN_S,
                     MGMT_IFACE, MODEL_MODES, POLL_INTERVAL_S, setup_logging, DEFAULT_OUT)
@@ -28,6 +31,10 @@ INDEX_HTML = LAB4_DIR / "web" / "index.html"
 MAX_BODY = 4096
 MAX_ROWS = 500
 DEFAULT_PORT = 8080
+HTTP_DEFAULT_PORT = 80  # a Host header without a port is only valid on this port
+HANDLER_TIMEOUT_S = 10  # per-connection socket timeout: a stalled client cannot pin a thread
+STOP_JOIN_TIMEOUT_S = 10  # upper bound for waiting on the capture thread at stop
+JSON_TYPE = "application/json"
 FlowKey = tuple[str, int, str, int, str]
 
 
@@ -35,22 +42,25 @@ class BadRequest(ValueError):
     """Invalid client input (HTTP 400)."""
 
 
-class Capture:
+class Capture:  # pylint: disable=too-many-instance-attributes  # config + lock + thread + state
     """State of the single capture (thread-safe)."""
 
-    def __init__(self, default_model: str) -> None:
+    def __init__(self, default_model: str, never_block: Sequence[str] = ()) -> None:
         """Create an idle state.
 
         Args:
             default_model: Model preselected in the UI.
+            never_block: IPv4 CIDRs that must never be blocked (validated by agent.Session).
         """
         self.default_model = default_model
+        self.never_block = tuple(never_block)
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._flows: dict[FlowKey, flowview.FlowRow] = {}
         self._stats: dict[str, int] = {}
-        self._info: dict[str, Any] = {"iface": "", "model": "", "deadline": 0.0, "replay": []}
+        self._info: dict[str, Any] = {"iface": "", "model": "", "deadline": 0.0, "replay": [],
+                                      "error": None}
 
     def running(self) -> bool:
         """Report whether a capture thread is alive.
@@ -75,7 +85,7 @@ class Capture:
         with self._lock:
             if self.running():
                 raise RuntimeError("capture already running")
-            session = agent.Session(iface, model)
+            session = agent.Session(iface, model, never_block=self.never_block)
             session.start()
             try:
                 pool = replay.pick(n_replay) if n_replay else []
@@ -84,7 +94,7 @@ class Capture:
                 session.stop()
                 raise
             self._flows, self._stats = {}, {}
-            self._info = {"iface": iface, "model": model, "replay": [],
+            self._info = {"iface": iface, "model": model, "replay": [], "error": None,
                           "deadline": time.monotonic() + timespan}
             self._stop = threading.Event()
             self._thread = threading.Thread(target=self._run, args=(session, self._stop, sched),
@@ -113,21 +123,25 @@ class Capture:
                 stop.wait(POLL_INTERVAL_S)
         except (RuntimeError, ValueError, OSError) as exc:
             LOG.error("capture failed: %s", exc)
+            with self._lock:
+                self._info["error"] = str(exc)
         finally:
             session.stop()
 
     def stop(self) -> None:
-        """Stop the running capture and wait for its cleanup."""
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join()
+        """Stop the running capture and wait (bounded) for its cleanup."""
+        with self._lock:
+            stop, thread = self._stop, self._thread
+        stop.set()
+        if thread is not None:
+            thread.join(timeout=STOP_JOIN_TIMEOUT_S)
 
     def snapshot(self) -> dict[str, Any]:
         """Build the /api/flows payload.
 
         Returns:
-            running, remaining_s, iface, model, stats, rows (newest first, capped) and replay
-            (ground truth of the replayed flows).
+            running, remaining_s, iface, model, stats, rows (newest first, capped), replay
+            (ground truth of the replayed flows) and error (last capture failure or None).
         """
         with self._lock:
             rows = [dataclasses.asdict(r) for r in reversed(list(self._flows.values()))]
@@ -135,7 +149,8 @@ class Capture:
             return {"running": self.running(), "remaining_s": remaining if self.running() else 0,
                     "iface": self._info["iface"], "model": self._info["model"],
                     "stats": dict(self._stats), "rows": rows[:MAX_ROWS],
-                    "replay": list(self._info["replay"])}
+                    "replay": list(self._info["replay"]),
+                    "error": self._info["error"]}
 
 
 def _to_int(value: Any, name: str) -> int:
@@ -189,9 +204,10 @@ def parse_start(body: bytes, default_model: str) -> tuple[str, int, str, int]:
 
 
 class Handler(BaseHTTPRequestHandler):
-    """HTTP routes of CLAUDE.md 5.5."""
+    """HTTP routes of the web UI."""
 
     server: "UiServer"
+    timeout = HANDLER_TIMEOUT_S
 
     # pylint: disable-next=redefined-builtin  # signature fixed by BaseHTTPRequestHandler
     def log_message(self, format: str, *args: Any) -> None:
@@ -219,10 +235,34 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _host_ok(self) -> bool:
+        """Check the Host header against the bound address (DNS-rebinding guard).
+
+        Returns:
+            True if Host is exactly "<host>:<port>" (or the bare host when the port is 80).
+        """
+        host, port = self.server.server_address[:2]
+        allowed = {f"{host}:{port}"}
+        if port == HTTP_DEFAULT_PORT:
+            allowed.add(str(host))
+        return self.headers.get("Host") in allowed
+
+    def _origin_ok(self) -> bool:
+        """Check a present Origin header (CSRF guard); an absent Origin is allowed.
+
+        Returns:
+            True if Origin is absent or exactly "http://<host>:<port>".
+        """
+        origin = self.headers.get("Origin")
+        host, port = self.server.server_address[:2]
+        return origin is None or origin == f"http://{host}:{port}"
+
     def do_GET(self) -> None:  # pylint: disable=invalid-name  # http.server naming
         """Serve the page, the interface list and the flow snapshot."""
         cap = self.server.capture
-        if self.path == "/":
+        if not self._host_ok():
+            self._send(HTTPStatus.FORBIDDEN, {"error": "bad host"})
+        elif self.path == "/":
             self._send(HTTPStatus.OK, INDEX_HTML.read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/interfaces":
             names = sorted(p.name for p in agent.SYS_NET.iterdir() if p.name != MGMT_IFACE)
@@ -240,7 +280,13 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if length < 0 or length > MAX_BODY:
+        if not self._host_ok():
+            self._send(HTTPStatus.FORBIDDEN, {"error": "bad host"})
+        elif self.headers.get_content_type() != JSON_TYPE:
+            self._send(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "content type must be JSON"})
+        elif not self._origin_ok():
+            self._send(HTTPStatus.FORBIDDEN, {"error": "bad origin"})
+        elif length < 0 or length > MAX_BODY:
             self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "body too large"})
         elif self.path == "/api/stop":
             self.rfile.read(length)
@@ -275,19 +321,37 @@ class UiServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, addr: tuple[str, int], default_model: str) -> None:
+    def __init__(self, addr: tuple[str, int], default_model: str,
+                 never_block: Sequence[str] = ()) -> None:
         """Bind the socket.
 
         Args:
             addr: (host, port); port 0 picks a free port.
             default_model: Model preselected in the UI.
+            never_block: IPv4 CIDRs that must never be blocked.
         """
         super().__init__(addr, Handler)
-        self.capture = Capture(default_model)
+        self.capture = Capture(default_model, never_block)
+
+
+def sigterm_handler(server: UiServer) -> Callable[[int, FrameType | None], None]:
+    """Build a SIGTERM handler that shuts the server down so the cleanup in main() runs.
+
+    Args:
+        server: The running server.
+
+    Returns:
+        A signal handler. It calls shutdown() from a new thread, because shutdown() blocks until
+        serve_forever() returns and serve_forever() runs in the thread that gets the signal.
+    """
+    def handler(_signum: int, _frame: FrameType | None) -> None:
+        """Ask the server loop to stop."""
+        threading.Thread(target=server.shutdown, daemon=True).start()
+    return handler
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Serve the UI until interrupted.
+    """Serve the UI until interrupted (SIGINT or SIGTERM).
 
     Args:
         argv: Arguments without the program name.
@@ -299,9 +363,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--model", type=str.upper, choices=sorted(MODEL_MODES), default="ALL")
+    p.add_argument("--never-block", action="append", default=[], metavar="CIDR",
+                   type=kmodel.ipv4_cidr, help="IPv4 CIDR that is never blocked (repeatable)")
     args = p.parse_args(argv)
     setup_logging(DEFAULT_OUT / "webui")
-    server = UiServer((args.host, args.port), args.model)
+    server = UiServer((args.host, args.port), args.model, args.never_block)
+    signal.signal(signal.SIGTERM, sigterm_handler(server))
     LOG.info("serving on http://%s:%d", *server.server_address)
     try:
         server.serve_forever()

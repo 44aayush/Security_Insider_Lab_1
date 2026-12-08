@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 DUP_HEADER_COL = "Fwd Header Length.1"
 
 
-# ----------------------------------------------------------------- T3.1
+# ----------------------------------------------------------------- loading
 def load_raw(path: str | Path) -> pd.DataFrame:
     """Read the raw CSV (broken label bytes become U+FFFD) and strip column names."""
     df = pd.read_csv(path, encoding="utf-8", encoding_errors="replace", low_memory=False)
@@ -59,7 +59,7 @@ def label_summary(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-# ----------------------------------------------------------------- T3.2
+# ----------------------------------------------------------------- label breakdown
 def _breakdown(labels: pd.Series) -> dict[str, int]:
     return {str(k): int(v) for k, v in labels.value_counts().items()}
 
@@ -91,7 +91,7 @@ def _identical_columns(df: pd.DataFrame, atol: float = IDENTICAL_ATOL) -> list[t
 
 
 def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Clean per CLAUDE.md 3.2. Returns (clean_df, JSON-serializable report)."""
+    """Clean the raw frame. Returns (clean_df, JSON-serializable report)."""
     df = df.copy()
     df[LABEL_COL] = normalize_labels(df[LABEL_COL])
     steps: list[dict[str, Any]] = []
@@ -173,7 +173,7 @@ def feature_columns(df: pd.DataFrame) -> list[str]:
     return [c for c in df.columns if c not in (LABEL_COL, BINARY_COL)]
 
 
-# ----------------------------------------------------------------- T3.3
+# ----------------------------------------------------------------- splitting
 def make_split(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     """One stratified (on Label) split; positional indices."""
     idx = np.arange(len(df))

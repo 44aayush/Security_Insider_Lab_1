@@ -1,4 +1,4 @@
-# outputs/ is deliberately NOT ignored: the report and the deck reuse it (CLAUDE.md 4.2).
+# outputs/ is deliberately NOT ignored: the report and the deck reuse it.
 .venv/
 __pycache__/
 *.py[cod]
@@ -6,5 +6,10 @@ __pycache__/
 # LibreOffice lock files
 .~lock.*#
 # Side runs go to their own outputs_*/ folder and are not committed; the single tracked
-# folder is outputs/ (CLAUDE.md 4.2).
+# folder is outputs/.
 outputs_*/
+# Generated Markdown (tables, figure index, slide script) is rebuilt by each run; not tracked
+outputs/**/*.md
+report/ppt/Presentation.md
+# LaTeX build output (the deliverable is report/G8.Report3.pdf)
+report/thesis.pdf

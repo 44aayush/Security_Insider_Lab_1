@@ -1,8 +1,7 @@
 """Metric computation for Lab 3 (Task 3: comparison of Accuracy, F-score, Precision, Recall, ROC).
 
-Every model delivers P(DDoS) as its score; DDoS is the positive class
-(CLAUDE.md 4.10-4.11). All returned values are plain ints, floats and strs so
-the result is JSON-serialisable.
+Every model delivers P(DDoS) as its score; DDoS is the positive class.
+All returned values are plain ints, floats and strs so the result is JSON-serialisable.
 """
 from __future__ import annotations
 

@@ -20,5 +20,8 @@ END {
         run.xml synctex.gz toc idx ilg ind
     );
 
-    unlink map { "$root.$_" } @temporary_extensions;
+    # $? holds the exit status in END: keep the logs when the build failed.
+    if ($? == 0) {
+        unlink map { "$root.$_" } @temporary_extensions;
+    }
 }

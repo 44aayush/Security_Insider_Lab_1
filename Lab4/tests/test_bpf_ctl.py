@@ -81,10 +81,11 @@ def test_attach_modes(rec: Recorder) -> None:
 
 
 def test_detach_ignores_errors(rec: Recorder) -> None:
-    """Detach swallows a failing bpftool."""
+    """Detach tries xdpgeneric and xdpdrv and swallows a failing bpftool."""
     rec.result = subprocess.CompletedProcess([], 255, "", "no prog")
     bpf_ctl.detach("ext0")
-    assert rec.calls == [["bpftool", "net", "detach", "xdpgeneric", "dev", "ext0"]]
+    assert rec.calls == [["bpftool", "net", "detach", "xdpgeneric", "dev", "ext0"],
+                         ["bpftool", "net", "detach", "xdpdrv", "dev", "ext0"]]
 
 
 def test_dump(rec: Recorder) -> None:

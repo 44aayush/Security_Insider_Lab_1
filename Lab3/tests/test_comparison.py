@@ -16,7 +16,7 @@ FULL_RUN_STEMS = 26
 
 
 def test_build_table_columns_and_sort(fake_metrics: dict) -> None:
-    """Columns follow CLAUDE.md 5, rows are sorted by F1 descending."""
+    """Columns follow the comparison table spec, rows are sorted by F1 descending."""
     for split in ("test", "val"):
         df = comparison.build_table(fake_metrics, split)
         assert list(df.columns) == EXPECTED_COLUMNS

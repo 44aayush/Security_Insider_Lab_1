@@ -1,11 +1,12 @@
 #!/bin/bash
 # Task 4 check: can the pinger container reach nginx and apache? PASS/FAIL per check, exit 1 on any FAIL.
-# Run from anywhere; log is teed to outputs/task4/task4_check.log.
+# Run from anywhere; log is teed to ${LAB4_OUT:-outputs}/task4/task4_check.log (paths relative to Lab4/).
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-mkdir -p outputs/task4
-exec > >(tee outputs/task4/task4_check.log) 2>&1
+LOG_DIR="${LAB4_OUT:-outputs}/task4"
+mkdir -p "$LOG_DIR"
+exec > >(tee "$LOG_DIR/task4_check.log") 2>&1
 
 fails=0
 # check <label> <command...>: run inside pinger; print the captured output, then a PASS/FAIL line.

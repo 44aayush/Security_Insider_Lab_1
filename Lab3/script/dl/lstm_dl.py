@@ -9,7 +9,7 @@ from dl.dl_common import DEFAULT_DEVICE, TrainSettings, run_dl, set_seed
 
 KEY = "lstm"
 NAME = "LSTM"
-# The LSTM's val loss oscillates with the shared lr 1e-3 / patience 3 (CLAUDE.md 9), so it has
+# The LSTM's val loss oscillates with the shared lr 1e-3 / patience 3, so it has
 # its own settings, chosen by lowest val loss among three grid configs (2026-11-15, clip 1.0):
 # lr 5e-4/patience 5/cap 30 -> 0.00567 (best epoch 29, hit the cap); lr 3e-4/p5/cap 40 -> 0.00720;
 # lr 5e-4/patience 7/cap 40 -> 0.00529 (best epoch 31, early stop at 38) = chosen.
@@ -18,7 +18,7 @@ LEARNING_RATE = 5e-4  # smaller steps damp the oscillation
 PATIENCE = 7  # rides out the oscillation before declaring the minimum found
 HIDDEN_SIZE = 32
 # Max total gradient L2 norm per step. The LSTM loss spikes on CPU and GPU (exploding
-# gradients, CLAUDE.md 9); 1.0 is the common default for RNNs. Only the LSTM clips.
+# gradients); 1.0 is the common default for RNNs. Only the LSTM clips.
 GRAD_CLIP_NORM = 1.0
 
 

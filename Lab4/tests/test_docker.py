@@ -94,7 +94,7 @@ def test_task4_check() -> None:
 
 
 def test_ids_interfaces() -> None:
-    """The ids container has mgmt0, ext0 and int0 with the CLAUDE.md 5.6 addresses."""
+    """The ids container has mgmt0, ext0 and int0 with the topology addresses."""
     require("ids")
     out = compose("exec", "-T", "ids", "ip", "-br", "addr").stdout
     for name, addr in IDS_ADDRS.items():
@@ -118,6 +118,18 @@ def test_ui_only_on_mgmt() -> None:
     res = compose("exec", "-T", "client", "wget", "-q", "-T", "3", "-O", "/dev/null",
                   "http://172.28.1.2:8080")
     assert res.returncode != 0, "UI must not be reachable from the front network"
+
+
+def test_ui_not_reachable_by_routed_probe() -> None:
+    """A client that routes to the mgmt address via the ids ext0 address still gets no reply."""
+    require("ids", "client")
+    route = ["ip", "route", "replace", f"{IDS_ADDRS['mgmt0']}/32", "via", IDS_ADDRS["ext0"]]
+    try:
+        compose("exec", "-T", "client", *route, check=True)
+        res = compose("exec", "-T", "client", "wget", "-q", "-T", "3", "-O", "/dev/null", UI_URL)
+        assert res.returncode != 0, "UI must not answer a routed probe from the front network"
+    finally:
+        compose("exec", "-T", "client", "ip", "route", "del", f"{IDS_ADDRS['mgmt0']}/32")
 
 
 def test_agent_short_run() -> None:

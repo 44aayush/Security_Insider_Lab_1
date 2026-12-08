@@ -12,6 +12,22 @@ from pathlib import Path
 import pytest
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+LFS_POINTER_PREFIX = b"version https://git-lfs"
+
+
+def is_real(path: Path) -> bool:
+    """Tell whether a data file exists and is not a git-lfs pointer.
+
+    Args:
+        path: File to check.
+
+    Returns:
+        True if the file exists and its first bytes are not a git-lfs pointer header.
+    """
+    if not path.is_file():
+        return False
+    with path.open("rb") as handle:
+        return not handle.read(len(LFS_POINTER_PREFIX)).startswith(LFS_POINTER_PREFIX)
 
 
 @pytest.fixture(name="fixture_csv")
@@ -26,7 +42,7 @@ def _fixture_csv() -> Path:
 
 @pytest.fixture(name="always_malicious_path")
 def _always_malicious_path() -> Path:
-    """Return the path of the always-Malicious stub model (created by T3.2).
+    """Return the path of the always-Malicious stub model.
 
     Returns:
         Path of tests/fixtures/always_malicious.json.

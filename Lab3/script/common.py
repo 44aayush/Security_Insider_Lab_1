@@ -1,8 +1,8 @@
 """Shared constants, result dataclasses, logging setup and figure saving for Lab 3.
 
 Serves Tasks 1-3 (every module imports from here). It never imports torch or
-``matplotlib.pyplot``: figures use the object-oriented ``Figure`` API only
-(CLAUDE.md 4.12), so no GUI backend is ever loaded.
+``matplotlib.pyplot``: figures use the object-oriented ``Figure`` API only, so no GUI
+backend is ever loaded.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ DEFAULT_OUT = LAB3_DIR / "outputs"
 SEED = 42
 TRAIN_FRAC, VAL_FRAC, TEST_FRAC = 0.70, 0.15, 0.15
 NEGATIVE_LABEL, POSITIVE_LABEL = "BENIGN", "DDoS"  # encoded 0 / 1
-# Read at call time by preprocess.clean so tests can monkeypatch it (decision D1).
+# Read at call time by preprocess.clean so tests can monkeypatch it.
 DROP_DUPLICATES = True
 IDENTICAL_ATOL = 1e-6
 # Shared DL defaults; each dl/*_dl.py module owns its MAX_EPOCHS (and may override lr/patience).
@@ -61,7 +61,7 @@ class DataSplits:
 
 
 @dataclass
-class ModelResult:  # 8 fields: .pylintrc sets max-attributes=8 (CLAUDE.md 5)
+class ModelResult:  # 8 fields: .pylintrc sets max-attributes=8
     """Scores and timings of one trained model.
 
     Attributes:

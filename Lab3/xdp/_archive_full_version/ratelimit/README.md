@@ -1,5 +1,8 @@
 # XDP per-source-IP rate limiter (Lab 3, Task 4 – Group 8)
 
+> [!NOTE]
+> Archived older version (with its own loader and demo script). It is not used in the report. The current version is in [../../ratelimit/](../../ratelimit/).
+
 A small XDP program that counts packets per IPv4 source address in a fixed
 time window and drops (`XDP_DROP`) everything above a configurable threshold.
 Thresholds, allow-list and block-list live in BPF maps and can be changed at
@@ -88,6 +91,3 @@ off": the program passes everything until a limit is written.
 * Spoofed (random) source addresses defeat per-source limiting and churn the
   LRU map; that is a job for SYN cookies / aggregate limits / the block-list.
 * IPv6 is passed through unfiltered (counted as non-IPv4).
-
-See `../THEORY.md` for the background and `../figures/xdp_pipeline.png` for
-the architecture diagram.

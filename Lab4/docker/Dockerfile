@@ -1,4 +1,4 @@
-# IDS image (CLAUDE.md 5.6): BPF object built in a throwaway stage, small runtime with bpftool.
+# IDS image: BPF object built in a throwaway stage, small runtime with bpftool.
 FROM python:3.12-slim AS bpf-build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends clang llvm libbpf-dev linux-libc-dev make \

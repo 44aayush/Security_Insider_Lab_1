@@ -79,6 +79,7 @@ function render(s) {
   $("status").textContent = s.running
     ? `Running on ${s.iface} (${s.model}), ${s.remaining_s} s left | ${counters}`
     : idle;
+  if (s.error) $("status").textContent += ` | Error: ${s.error}`;
   $("start").disabled = s.running;
   $("stop").disabled = !s.running;
   // textContent only: flow data never becomes markup.

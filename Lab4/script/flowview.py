@@ -1,4 +1,4 @@
-"""Decode bpftool map dumps of the XDP program into display rows (stdlib only; CLAUDE.md 5.5).
+"""Decode bpftool map dumps of the XDP program into display rows (stdlib only).
 
 Input is the "formatted" (BTF-decoded) dict of each element of `bpftool -j map dump`; the parsers
 are tested against real dumps in tests/fixtures/. `saddr`/`daddr` are a little-endian read of the
@@ -21,7 +21,7 @@ MODEL_SEP = " · "
 
 
 @dataclass(frozen=True)
-class FlowRow:  # pylint: disable=too-many-instance-attributes  # 9 fields fixed by CLAUDE.md 5.5
+class FlowRow:  # pylint: disable=too-many-instance-attributes  # 9 fields fixed by the map layout
     """One classified flow as shown to the user."""
 
     src_ip: str

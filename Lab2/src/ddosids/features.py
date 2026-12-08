@@ -1,4 +1,4 @@
-"""T3.4: chi2 SelectKBest per target."""
+"""Chi2 SelectKBest per target."""
 from __future__ import annotations
 
 import json

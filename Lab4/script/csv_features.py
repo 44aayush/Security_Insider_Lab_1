@@ -1,7 +1,7 @@
 """CICFlowMeter CSV to kernel feature vectors, and verdict summaries (stdlib only).
 
 The header mapping idea (ISCX name -> CICFlowMeter V4 name, matched on lowercase [a-z0-9]) is
-ported from ../Lab2/src/ddosids/colmap.py (code only). Units follow CLAUDE.md 5.1 and 5.2.
+ported from ../Lab2/src/ddosids/colmap.py (code only). Units match the kernel features.
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tiered figure catalog and ``figures/INDEX.md`` writer (Task 3, decision D4).
+"""Tiered figure catalog and ``figures/INDEX.md`` writer (Task 3).
 
 Every figure belongs to one tier that says how many figures a report needs:
 the user picks figures from the index, and the report and the deck reuse them.
@@ -10,6 +10,7 @@ import logging
 from pathlib import Path
 
 import common
+import roc_curves
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,10 @@ TIER_SUMMARY = [
     "- Tier 4 Appendix: one confusion matrix per model run.",
 ]
 
+# Built from the plot constants so the text cannot drift from the axes actually drawn.
+ZOOM_CHART = (f"ROC curves, FPR 0-{roc_curves.ZOOM_FPR_MAX:g}, "
+              f"TPR {roc_curves.ZOOM_TPR_MIN:g}-1")
+
 # stem -> (tier, chart type, purpose); tier 3 purposes name the figure they replace.
 FIGURE_CATALOG: dict[str, tuple[int, str, str]] = {
     "comparison_table": (1, "table image", "a slide-ready test table"),
@@ -40,7 +45,7 @@ FIGURE_CATALOG: dict[str, tuple[int, str, str]] = {
     "errors_bar": (1, "grouped bars, log y-axis",
                    "FP and FN, where near-perfect models differ"),
     "roc_test": (1, "ROC curves, full axes", "the Task 3 ROC figure"),
-    "roc_test_zoom": (1, "ROC curves, FPR 0-0.05, TPR 0.95-1",
+    "roc_test_zoom": (1, ZOOM_CHART,
                       "separates the near-perfect models"),
     "confusion_grid_counts": (1, "confusion heatmap grid, counts", "all models side by side"),
     "dl_history_grid": (1, "line chart grid",

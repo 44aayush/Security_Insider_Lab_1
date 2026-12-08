@@ -18,14 +18,14 @@ if [ ! -f "$CSV" ] || head -c 24 "$CSV" | grep -q '^version https://git-lfs'; th
 fi
 
 echo "== 1/5 Environment"
-[ -d .venv ] || uv venv
-uv pip install -r requirements.txt --torch-backend=cpu
+[ -x .venv/bin/python ] || uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt --torch-backend=cpu
 
 echo "== 2/5 Train and compare models (Tasks 1-3)"
 if [ "$QUICK" = 1 ]; then
   .venv/bin/python script/main.py --epochs 1 --out outputs_quick
 else
-  .venv/bin/python script/main.py
+  .venv/bin/python script/main.py --log-txt outputs/run_report.txt
 fi
 
 echo "== 3/5 Tests"

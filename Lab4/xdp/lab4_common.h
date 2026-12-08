@@ -1,4 +1,4 @@
-/* Lab 4 shared definitions (CLAUDE.md 5.3). script/common.py mirrors these values;
+/* Lab 4 shared definitions. script/common.py mirrors these values;
  * tests/test_consistency.py parses this file and compares them. */
 #ifndef LAB4_COMMON_H
 #define LAB4_COMMON_H
@@ -13,6 +13,7 @@
 #define CLASSIFY_MIN_PKTS 8
 #define MAX_FLOWS         65536
 #define MAX_BLOCKED       65536
+#define MAX_NEVER_BLOCK   256  /* never_block LPM trie entries */
 #define N_TEST_VECS       1024
 
 enum ids_mode { MODE_OFF = 0, MODE_DT = 1, MODE_XGB = 2, MODE_ALL = 3 };
@@ -25,6 +26,7 @@ enum ids_stat {
 	ST_FLOWS_MALICIOUS,
 	ST_BLOCKS_ADDED,
 	ST_NOT_TRACKED,
+	ST_BLOCKS_SKIPPED, /* appended: Malicious verdict on a never_block source */
 	N_STATS
 };
 
@@ -35,6 +37,12 @@ struct tree_node {
 	__u32 left;
 	__u32 right;
 	__s32 leaf;
+};
+
+/* LPM trie key of never_block: prefixlen in bits (host order), addr in network order. */
+struct lpm_v4_key {
+	__u32 prefixlen;
+	__u32 addr;
 };
 
 /* 24 B */

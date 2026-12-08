@@ -2,7 +2,7 @@
 
 Every ``*_dl.py`` module delegates to ``run_dl`` so that seeding contracts,
 early stopping, timing and score extraction are identical for MLP, LSTM and
-1D-CNN (CLAUDE.md 4.9 and 5). The default device is the CPU; pass ``device="cuda"``
+1D-CNN. The default device is the CPU; pass ``device="cuda"``
 to train on an NVIDIA GPU. GPU results can differ slightly from CPU results: the
 CUDA/cuDNN kernels are not bit-identical to the CPU ones, even with cuDNN deterministic
 mode on (set by ``configure_device``).
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import math
 import random
 import time
 from collections.abc import Callable
@@ -229,6 +230,23 @@ def _eval_loss(model: nn.Module, loader: DataLoader, loss_fn: nn.Module, device:
     return total / count
 
 
+def _check_finite(model: nn.Module, epoch: int, train_loss: float, val_loss: float) -> None:
+    """Fail loudly when training diverged instead of letting early stopping hide it.
+
+    Args:
+        model: Network being trained (its class name is reported).
+        epoch: 1-based epoch number.
+        train_loss: Mean training loss of the epoch.
+        val_loss: Validation loss of the epoch.
+
+    Raises:
+        RuntimeError: If either loss is NaN or infinite.
+    """
+    if not (math.isfinite(train_loss) and math.isfinite(val_loss)):
+        raise RuntimeError(f"{type(model).__name__}: non-finite loss at epoch {epoch} "
+                           f"(train {train_loss}, val {val_loss}); training diverged")
+
+
 def train_model(model: nn.Module, splits: common.DataSplits, max_epochs: int,
                 device: str = DEFAULT_DEVICE, settings: TrainSettings | None = None) -> dict:
     """Train with Adam and BCE, early stopping on the validation loss.
@@ -243,6 +261,9 @@ def train_model(model: nn.Module, splits: common.DataSplits, max_epochs: int,
     Returns:
         History {"train_loss": [...], "val_loss": [...]}, one entry per epoch run.
         The best-epoch weights are restored into ``model``.
+
+    Raises:
+        RuntimeError: If a train or validation loss is not finite.
     """
     settings = settings or TrainSettings()
     model.to(device)  # before Adam is created, so the optimiser state lives on the same device
@@ -257,6 +278,7 @@ def train_model(model: nn.Module, splits: common.DataSplits, max_epochs: int,
         train_loss = _train_epoch(model, train_loader, loss_fn,
                                   make_step(model, optimizer, settings.grad_clip_norm), device)
         val_loss = _eval_loss(model, val_loader, loss_fn, device)
+        _check_finite(model, epoch, train_loss, val_loss)
         history["train_loss"].append(train_loss)
         history["val_loss"].append(val_loss)
         log.info("epoch %d/%d: train_loss %.5f, val_loss %.5f (%.1f s)",
@@ -289,14 +311,14 @@ def predict_scores(model: nn.Module, x: np.ndarray, device: str = DEFAULT_DEVICE
     return np.concatenate(scores)
 
 
-# Seven parameters: the contract signature (CLAUDE.md 5) plus device and the settings object.
+# Seven parameters: the contract signature plus device and the settings object.
 def run_dl(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         model: nn.Module, key: str, name: str, splits: common.DataSplits,
         max_epochs: int, device: str = DEFAULT_DEVICE,
         settings: TrainSettings | None = None) -> common.ModelResult:
     """Train a network, then score the validation and test sets.
 
-    Does not seed: callers seed before building the model (CLAUDE.md 4.9).
+    Does not seed: callers seed before building the model.
 
     Args:
         model: Untrained network.
@@ -321,7 +343,7 @@ def run_dl(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     start = time.perf_counter()
     history = train_model(model, splits, max_epochs, device, settings)
     train_time = time.perf_counter() - start
-    # Validation scoring is not timed: only the test prediction is reported (CLAUDE.md 4.11).
+    # Validation scoring is not timed: only the test prediction is reported.
     val_score = predict_scores(model, splits.x_val, device)
     start = time.perf_counter()
     test_score = predict_scores(model, splits.x_test, device)

@@ -1,4 +1,4 @@
-"""Shared layout helpers for the Task 3 figures (CLAUDE.md 4.12 and 5.1).
+"""Shared layout helpers for the Task 3 figures.
 
 Holds the grid builder, per-model line styles, the number format and the zoom
 rule used by ``plots_metrics``, ``plots_confusion``, ``plots_training`` and
@@ -18,7 +18,7 @@ GRID_COLS = 4
 PANEL_W, PANEL_H = 4.2, 3.8       # inches per grid panel
 FONT_TITLE, FONT_LABEL, FONT_TICK, FONT_ANNOT = 14, 12, 11, 10
 LINE_WIDTH = 2.0
-LINESTYLES = {"ML": "-", "DL": "--"}  # ML solid, DL dashed (CLAUDE.md 4.12)
+LINESTYLES = {"ML": "-", "DL": "--"}  # ML solid, DL dashed
 DECIMALS = 4                      # user decision 2026-11-13: decimals, not percent
 ZOOM_PAD = 0.5                    # floor sits this fraction of the gap below the minimum
 ZOOM_MIN_SPAN = 0.002             # minimum gap so identical scores still get headroom
