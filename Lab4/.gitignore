@@ -14,6 +14,8 @@ xdp/*.o
 SS/_unused/
 # Generated comparison tables are rebuilt by train.py; not tracked
 outputs/metrics/comparison_*.md
+# feature_importance.md is rewritten by train.py on every run; not tracked
+outputs/metrics/feature_importance.md
 # Large generated CSVs are rebuilt by run.sh; the summaries stay tracked.
 outputs/live_csv/Friday-WorkingHours-Afternoon-DDos_*.csv
 !outputs/live_csv/*_summary.json

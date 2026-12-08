@@ -40,7 +40,7 @@ Lab 2 teaches a small program to tell normal network traffic from a DDoS attack,
 | `tests/` | Automatic checks that the code works. |
 | `artifacts/` | Generated: `clean.parquet` and `split_indices.json` are produced by step 2 (not stored in git); the trained models and selected-feature list stay stored. |
 | `outputs/` | Generated: logs, tables and figures for each step. |
-| `report/` | Report and slide sources, plus generated LaTeX tables. |
+| `report/` | The LaTeX source of the report (chapters, images, bibliography), the generated LaTeX tables, and the finished slides (`presentation/`). |
 | `SS/` | Screenshots used in the report. |
 
 ## Before you start
