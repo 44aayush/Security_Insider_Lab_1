@@ -23,7 +23,7 @@ MODULES = [pytest.param(mod, key, name, id=key) for key, (mod, name) in EXPECTED
 
 @pytest.mark.parametrize(("module", "key", "name"), MODULES)
 def test_key_and_name_match_table(module: ModuleType, key: str, name: str) -> None:
-    """KEY and NAME equal the CLAUDE.md 5 table."""
+    """KEY and NAME match the expected model registry (EXPECTED)."""
     assert module.KEY == key
     assert module.NAME == name
 

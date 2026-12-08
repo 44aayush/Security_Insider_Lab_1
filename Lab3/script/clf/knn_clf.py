@@ -1,7 +1,7 @@
 """K-Nearest Neighbors classifier (Task 1).
 
 Trains and scores K-Nearest Neighbors on the shared scaled splits via
-``clf.ml_common.run_sklearn`` (CLAUDE.md 4.9 and 5).
+``clf.ml_common.run_sklearn``.
 """
 from __future__ import annotations
 

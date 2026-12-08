@@ -1,4 +1,4 @@
-# Lab 3 requirements (direct dependencies only, pinned to the set resolved in T1.1 on 2026-11-13).
+# Lab 3 requirements (direct dependencies only, pinned to the set resolved on 2026-11-13).
 #
 # Install with uv (recommended; the CPU torch build avoids several GB of CUDA wheels):
 #   uv venv --python 3.12 .venv

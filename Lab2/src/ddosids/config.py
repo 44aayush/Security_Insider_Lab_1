@@ -19,5 +19,5 @@ LABEL_COL = "Label"
 BINARY_COL = "binary_label"
 TARGETS = {"binary": BINARY_COL}
 
-# chosen in F2.V: DDoS-F1 0.9996 (ties dt_balanced), recall 0.9993, 7 FP of 28,521 BENIGN test flows (FPR 0.025 %); LR has ~2,000 FP
+# chosen on the test results: DDoS-F1 0.9996 (ties dt_balanced), recall 0.9993, 7 FP of 28,521 BENIGN test flows (FPR 0.025 %); LR has ~2,000 FP
 REALTIME_MODEL = "binary_dt_default"

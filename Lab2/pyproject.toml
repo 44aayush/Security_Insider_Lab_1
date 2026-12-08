@@ -1,7 +1,7 @@
 [project]
 name = "ddosids"
 version = "0.1.0"
-description = "Add your description here"
+description = "Lab 2: ML-based DDoS detection on CIC-IDS2017 Friday flows (Security Insider Lab, group G8)"
 readme = "README.md"
 authors = [
     { name = "44aayush", email = "k44aayush@gmail.com" }

@@ -1,4 +1,4 @@
-"""Web UI for the real-time cycle (Task 3; stdlib only; CLAUDE.md 5.5).
+"""Web UI for the real-time cycle (Task 3; stdlib only).
 
 One page (web/index.html) plus a small JSON API. One capture runs at a time, in a daemon thread
 that polls an agent.Session; the kernel does all classification and filtering.
@@ -189,7 +189,7 @@ def parse_start(body: bytes, default_model: str) -> tuple[str, int, str, int]:
 
 
 class Handler(BaseHTTPRequestHandler):
-    """HTTP routes of CLAUDE.md 5.5."""
+    """HTTP routes of the web UI."""
 
     server: "UiServer"
 

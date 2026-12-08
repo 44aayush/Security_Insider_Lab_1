@@ -48,7 +48,7 @@ def _v4_frame(x: pd.DataFrame, protocol: int = 6) -> pd.DataFrame:
     return pd.concat([meta, v4], axis=1)
 
 
-# ---------- T5.1 ----------
+# ---------- header mapping ----------
 def test_header_maps_all_features():
     if not FLOWS.exists():
         pytest.skip("Task 2 flow file missing")
@@ -69,7 +69,7 @@ def test_model_inputs_have_v4_source():
     assert all(ISCX_TO_V4[f] in hdr for f in feats)
 
 
-# ---------- T5.2 ----------
+# ---------- realtime artifacts ----------
 @pytest.fixture(scope="module")
 def art(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("rt")
@@ -151,7 +151,7 @@ def test_cli_writes_outputs(art, x_fix, tmp_path):
     assert "Protocol-0 rows dropped  : 1" in log and "flows classified         : 11" in log
 
 
-# ---------- T5.3 ----------
+# ---------- parity with offline predict ----------
 @pytest.mark.e2e
 def test_parity_with_offline_predict():
     art = config.ARTIFACTS_DIR

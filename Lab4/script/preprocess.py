@@ -1,8 +1,8 @@
 """Cleaning and 70/15/15 split of the Friday DDoS CSV, projected onto the kernel features.
 
 Ported from ``../Lab3/script/preprocess.py`` (copied and adapted, never imported): the cleaning
-and the split are identical, so the test split holds the same rows (CLAUDE.md O3). There is no
-scaler: the kernel trees are trained on raw values (O2).
+and the split are identical, so the test split holds the same rows. There is no
+scaler: the kernel trees are trained on raw values.
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def load_raw(csv_path: Path) -> pd.DataFrame:
         Raw DataFrame with clean header and label strings.
     """
     df = pd.read_csv(csv_path, low_memory=False)
-    # 65 header names carry stray spaces (CLAUDE.md 3).
+    # 65 header names carry stray spaces.
     df.columns = df.columns.str.strip()
     df[LABEL_COL] = df[LABEL_COL].astype(str).str.strip()
     return df

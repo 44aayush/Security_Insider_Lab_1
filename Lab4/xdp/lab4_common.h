@@ -1,4 +1,4 @@
-/* Lab 4 shared definitions (CLAUDE.md 5.3). script/common.py mirrors these values;
+/* Lab 4 shared definitions. script/common.py mirrors these values;
  * tests/test_consistency.py parses this file and compares them. */
 #ifndef LAB4_COMMON_H
 #define LAB4_COMMON_H

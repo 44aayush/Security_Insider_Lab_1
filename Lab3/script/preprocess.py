@@ -2,7 +2,7 @@
 
 Serves Tasks 1-3 (it produces the ``DataSplits`` every model trains on).
 Cleaning logic is ported from ``../Lab2/src/ddosids/data.py``
-(copied and adapted, never imported); see CLAUDE.md 4.4-4.7.
+(copied and adapted, never imported).
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def load_raw(csv_path: Path) -> pd.DataFrame:
         Raw DataFrame with clean header and label strings.
     """
     df = pd.read_csv(csv_path, low_memory=False)
-    # 65 header names carry stray spaces (CLAUDE.md 3).
+    # 65 header names carry stray spaces.
     df.columns = df.columns.str.strip()
     df[LABEL_COL] = df[LABEL_COL].astype(str).str.strip()
     return df
@@ -236,7 +236,7 @@ def preprocess(csv_path: Path) -> tuple[common.DataSplits, dict[str, Any]]:
         csv_path: Path of the flow CSV.
 
     Returns:
-        The DataSplits and the full JSON-serialisable summary (CLAUDE.md 5).
+        The DataSplits and the full JSON-serialisable summary.
     """
     raw = load_raw(csv_path)
     summary: dict[str, Any] = {"raw_shape": [int(n) for n in raw.shape],

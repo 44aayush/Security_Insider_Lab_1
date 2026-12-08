@@ -1,7 +1,7 @@
 """Shared training and scoring helper for the scikit-learn style classifiers (Task 1).
 
 Every ``*_clf.py`` module delegates to ``run_sklearn`` so that timing and score
-extraction are identical for all five models (CLAUDE.md 5).
+extraction are identical for all five models.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def run_sklearn(model: Any, key: str, name: str, splits: common.DataSplits,
     start = time.perf_counter()
     model.fit(splits.x_train, splits.y_train, **(fit_kwargs or {}))
     train_time = time.perf_counter() - start
-    # Validation scoring is not timed: only the test prediction is reported (CLAUDE.md 4.11).
+    # Validation scoring is not timed: only the test prediction is reported.
     val_score = model.predict_proba(splits.x_val)[:, 1]
     start = time.perf_counter()
     test_score = model.predict_proba(splits.x_test)[:, 1]

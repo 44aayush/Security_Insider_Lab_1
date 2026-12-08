@@ -1,4 +1,4 @@
-"""End-to-end check: preprocessing the full CSV reproduces CLAUDE.md 3 / 5 (T5.7)."""
+"""End-to-end check: preprocessing the full CSV reproduces the verified dataset numbers."""
 from __future__ import annotations
 
 import pytest
@@ -38,7 +38,7 @@ def _full() -> tuple[common.DataSplits, dict]:
 
 
 def test_raw_and_dirty_counts(full) -> None:
-    """Raw shape, class counts, inf/NaN counts and the dropped rows match CLAUDE.md 3."""
+    """Raw shape, class counts, inf/NaN counts and the dropped rows match the dataset."""
     summary = full[1]
     assert summary["raw_shape"] == [225745, 79]
     assert summary["raw_class_counts"] == {"BENIGN": 97718, "DDoS": 128027}

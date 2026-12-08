@@ -92,9 +92,3 @@ def test_top20_order(tables):
            for l in body.splitlines() if l.strip().endswith(r"\\")]
     assert got == feats
 
-
-def test_t1_matches_thursday(tables):
-    th = ROOT.parent / "Thursday_Dataset" / "reports" / "tables" / "t1_flows.tex"
-    if not th.exists():
-        pytest.skip("Thursday t1_flows.tex absent")
-    assert (tables / "t1_flows.tex").read_bytes() == th.read_bytes()

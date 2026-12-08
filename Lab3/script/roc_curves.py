@@ -1,6 +1,6 @@
 """ROC curves on the test split (Task 3: "compare and draw ROC curves").
 
-Writes the six ROC stems of CLAUDE.md 5.1: ``roc_test``, ``roc_test_zoom``,
+Writes the six ROC stems: ``roc_test``, ``roc_test_zoom``,
 ``roc_test_logx``, ``roc_grid``, ``roc_test_ml`` and ``roc_test_dl``. ML models
 use solid lines, DL models dashed ones; the AUC is shown with 4 decimals.
 """
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 Curve = tuple[common.ModelResult, np.ndarray, np.ndarray, float]
 SINGLE_W, SINGLE_H = 10.0, 6.0
 ZOOM_FPR_MAX, ZOOM_TPR_MIN = 0.01, 0.99   # tight enough to separate RF, XGBoost and KNN
-LOGX_FPR_MIN = 1e-5                # FPR 0 cannot be drawn on a log axis (CLAUDE.md 9)
+LOGX_FPR_MIN = 1e-5                # FPR 0 cannot be drawn on a log axis
 AXIS_PAD = 0.01                    # keeps curves on the frame visible
 ZOOM_TPR_MAX = 1.0005              # a little room above TPR = 1 in the zoomed view
 LOGX_Y_MAX = 1.02                  # keeps y from dropping below 0 on the log-x figure

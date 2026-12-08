@@ -1,4 +1,4 @@
-"""Export fitted sklearn / XGBoost trees to the integer kernel model (CLAUDE.md 5.2 to 5.4).
+"""Export fitted sklearn / XGBoost trees to the integer kernel model.
 
 Float thresholds become integer thresholds in kernel units; the walk is "left iff x_int <= T"
 (see ``kmodel.walk``). Host only (needs numpy and the fitted models).

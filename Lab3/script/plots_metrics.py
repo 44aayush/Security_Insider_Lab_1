@@ -1,4 +1,4 @@
-"""Metric comparison charts on the test split (Task 3, CLAUDE.md 5.1).
+"""Metric comparison charts on the test split (Task 3).
 
 Seven charts: grouped bars, small multiples, heatmap, radar, dot plot, error
 counts and run times. Scores are shown as 4-decimal values (user decision).

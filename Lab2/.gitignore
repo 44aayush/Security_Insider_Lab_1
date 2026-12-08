@@ -43,3 +43,6 @@ ENV/
 .DS_Store
 Thumbs.db
 .ruff_cache/
+
+# LaTeX build output (the deliverable is report/G8.Report2.pdf)
+report/thesis.pdf

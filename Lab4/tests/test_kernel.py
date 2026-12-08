@@ -1,6 +1,6 @@
 """Kernel tests: load the BPF object and drive it with BPF_PROG_TEST_RUN (stdlib only, root).
 
-Run inside the IDS image (CLAUDE.md 7): `python3 -m pytest tests/test_kernel.py -m kernel`.
+Run inside the IDS image: `python3 -m pytest tests/test_kernel.py -m kernel`.
 bpftool JSON: every map element carries a "formatted" dict with the BTF-decoded key and value.
 """
 from __future__ import annotations

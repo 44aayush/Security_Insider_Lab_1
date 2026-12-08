@@ -2,8 +2,7 @@
 
 Usage: ``python script/main.py [--csv F] [--out DIR] [--models gnb lr ...] [--epochs N]
 [--device auto|cpu|cuda] [--log-txt FILE]``.
-Model modules are imported lazily so ``--models gnb`` never loads torch
-(CLAUDE.md 4.14).
+Model modules are imported lazily so ``--models gnb`` never loads torch.
 """
 from __future__ import annotations
 

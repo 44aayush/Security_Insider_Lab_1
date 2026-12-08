@@ -1,6 +1,6 @@
 """Integer tree-model evaluator and bpftool batch writer (stdlib only; host and IDS image).
 
-Python twin of the kernel walk in ``xdp/lab4_xdp.bpf.c`` (CLAUDE.md 5.2 to 5.4).
+Python twin of the kernel walk in ``xdp/lab4_xdp.bpf.c``.
 A node is ``[feature, threshold, left, right, leaf]``; a leaf has feature -1.
 Left iff ``x[feature] <= threshold``.
 """

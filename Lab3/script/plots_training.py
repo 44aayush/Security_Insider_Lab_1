@@ -1,4 +1,4 @@
-"""Training-history figures of the DL models (Task 3 support, CLAUDE.md 5.1).
+"""Training-history figures of the DL models (Task 3 support).
 
 ``dl_history_overlay`` compares the validation loss of all DL models;
 ``dl_history_grid`` shows train and val loss per model with the best epoch

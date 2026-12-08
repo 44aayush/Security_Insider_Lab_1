@@ -1,4 +1,4 @@
-"""xdp/lab4_common.h and script/common.py must agree (CLAUDE.md 5.3)."""
+"""xdp/lab4_common.h and script/common.py must agree."""
 import re
 from pathlib import Path
 
@@ -61,6 +61,6 @@ def test_verdicts_and_stats_match_common() -> None:
 
 
 def test_kernel_features_match_header() -> None:
-    """Feature count and scales (CLAUDE.md 5.1)."""
+    """Feature count and scales."""
     assert len(common.KERNEL_FEATURES) == parse_defines()["N_FEATURES"]
     assert [s for _, s in common.KERNEL_FEATURES] == [1, 1, 1, 1, 1000, 1000, 1000, 1000, 1000, 1]

@@ -1,4 +1,4 @@
-"""Train, select, export and verify the kernel DT and XGBoost models (CLAUDE.md 4.3, 5.4).
+"""Train, select, export and verify the kernel DT and XGBoost models.
 
 Metrics port: ``compute_metrics`` is copied from ``../Lab3/script/evaluate.py`` (never imported).
 Depths are chosen on the validation split only; the test split is scored after they are fixed.
@@ -232,7 +232,7 @@ def _export(dt: Any, xgb: Any, dt_depth: int, xgb_depth: int,
 
 
 def _write_pool(splits: pp.KernelSplits, models_dir: Path) -> None:
-    """Write the replay pool (rebuildable test-split flows of both classes, CLAUDE.md D8).
+    """Write the replay pool (rebuildable test-split flows of both classes).
 
     Args:
         splits: Kernel splits (only the test split is used).

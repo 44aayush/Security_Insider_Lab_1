@@ -10,6 +10,9 @@ models_quick/
 xdp/*.o
 # LibreOffice lock files
 .~lock.*#
-# Excluded for now (user, 2026-11-26)
-Wednesday_dataset/
+# Screenshots not used in the report
 SS/_unused/
+# Generated Markdown tables are rebuilt by train.py; not tracked
+outputs/**/*.md
+# LaTeX build output (the deliverable is report/G8.Report4.pdf)
+report/thesis.pdf

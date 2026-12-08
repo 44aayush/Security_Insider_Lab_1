@@ -1,7 +1,7 @@
 """Comparison tables and the figure index (Task 3: "Generate comparison table").
 
 Builds the per-split tables (csv, md, tex, image), drives the chart modules and
-writes ``figures/INDEX.md`` so the user can pick figures (decision D4).
+writes ``figures/INDEX.md`` so the user can pick figures.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def build_table(metrics: dict, split: str) -> pd.DataFrame:
         split: "test" or "val".
 
     Returns:
-        DataFrame with the columns of CLAUDE.md 5; scores rounded to 4 decimals.
+        DataFrame with the comparison columns; scores rounded to 4 decimals.
     """
     rows = []
     # Sort on the raw F1 first: two models equal after rounding must keep their true order.

@@ -1,4 +1,4 @@
-# Lab 4 topology (CLAUDE.md 5.6): client -> front -> [ids: XDP gateway] -> back -> nginx/apache/pinger.
+# Lab 4 topology: client -> front -> [ids: XDP gateway] -> back -> nginx/apache/pinger.
 name: lab4
 
 networks:

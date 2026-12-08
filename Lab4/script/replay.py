@@ -1,9 +1,9 @@
-"""Replay CIC-IDS2017 test-split flows through the pinned xdp_ids program (CLAUDE.md D8).
+"""Replay CIC-IDS2017 test-split flows through the pinned xdp_ids program.
 
 Stdlib only. A flow is rebuilt from its six forward packet features as TCP packets from a random
 10.99.x.y source; bpftool prog run feeds them to the real flowmeter, model and blocklist.
 Inter-arrival times are not reproduced. A flow with more than 8 packets is also classified at its
-8th packet by the kernel (CLAUDE.md O5), so its final verdict can come from that earlier point.
+8th packet by the kernel, so its final verdict can come from that earlier point.
 """
 from __future__ import annotations
 

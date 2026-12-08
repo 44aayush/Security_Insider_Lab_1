@@ -1,6 +1,6 @@
 """Real-time agent: loads the XDP program, polls its maps and reports classified flows.
 
-Stdlib only (CLAUDE.md 4.4, 5.5, O8). The kernel does capture, classification and filtering; this
+Stdlib only. The kernel does capture, classification and filtering; this
 module only configures it through bpftool and displays results. One capture per interface is
 enforced with a non-blocking flock that the kernel drops when the process dies.
 """
@@ -207,7 +207,7 @@ def _bounded(low: int, high: int) -> Callable[[str], int]:
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    """Parse the command line (CLAUDE.md 5.5).
+    """Parse the command line.
 
     Args:
         argv: Arguments without the program name.

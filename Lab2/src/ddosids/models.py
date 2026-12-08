@@ -1,4 +1,4 @@
-"""T4.1: pipelines (MinMax -> chi2 top-k -> classifier) for the binary DDoS target."""
+"""Pipelines (MinMax -> chi2 top-k -> classifier) for the binary DDoS target."""
 from __future__ import annotations
 
 import json

@@ -2,7 +2,7 @@
 
 Every ``*_dl.py`` module delegates to ``run_dl`` so that seeding contracts,
 early stopping, timing and score extraction are identical for MLP, LSTM and
-1D-CNN (CLAUDE.md 4.9 and 5). The default device is the CPU; pass ``device="cuda"``
+1D-CNN. The default device is the CPU; pass ``device="cuda"``
 to train on an NVIDIA GPU. GPU results can differ slightly from CPU results: the
 CUDA/cuDNN kernels are not bit-identical to the CPU ones, even with cuDNN deterministic
 mode on (set by ``configure_device``).
@@ -289,14 +289,14 @@ def predict_scores(model: nn.Module, x: np.ndarray, device: str = DEFAULT_DEVICE
     return np.concatenate(scores)
 
 
-# Seven parameters: the contract signature (CLAUDE.md 5) plus device and the settings object.
+# Seven parameters: the contract signature plus device and the settings object.
 def run_dl(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         model: nn.Module, key: str, name: str, splits: common.DataSplits,
         max_epochs: int, device: str = DEFAULT_DEVICE,
         settings: TrainSettings | None = None) -> common.ModelResult:
     """Train a network, then score the validation and test sets.
 
-    Does not seed: callers seed before building the model (CLAUDE.md 4.9).
+    Does not seed: callers seed before building the model.
 
     Args:
         model: Untrained network.
@@ -321,7 +321,7 @@ def run_dl(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     start = time.perf_counter()
     history = train_model(model, splits, max_epochs, device, settings)
     train_time = time.perf_counter() - start
-    # Validation scoring is not timed: only the test prediction is reported (CLAUDE.md 4.11).
+    # Validation scoring is not timed: only the test prediction is reported.
     val_score = predict_scores(model, splits.x_val, device)
     start = time.perf_counter()
     test_score = predict_scores(model, splits.x_test, device)

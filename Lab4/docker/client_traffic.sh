@@ -1,5 +1,5 @@
 #!/bin/sh
-# Normal-traffic client (CLAUDE.md 5.6): route the back network via the IDS gateway, then GET both servers forever.
+# Normal-traffic client: route the back network via the IDS gateway, then GET both servers forever.
 # Logs one line per request: <ISO time> <server> OK|FAIL (visible in "docker compose logs client").
 set -eu
 

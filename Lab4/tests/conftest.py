@@ -26,7 +26,7 @@ def _fixture_csv() -> Path:
 
 @pytest.fixture(name="always_malicious_path")
 def _always_malicious_path() -> Path:
-    """Return the path of the always-Malicious stub model (created by T3.2).
+    """Return the path of the always-Malicious stub model.
 
     Returns:
         Path of tests/fixtures/always_malicious.json.

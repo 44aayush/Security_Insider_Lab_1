@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
-/* Lab 4: in-kernel DDoS detection and filtering (CLAUDE.md 4.1, 5.1-5.3).
+/* Lab 4: in-kernel DDoS detection and filtering.
  * Program xdp_ids: parse, per-flow counters, DT/XGB tree walk, source blocklist.
  * Program classify_test: runs the same classifier on test_vecs[] for parity tests.
  * Fail-open: every internal error returns XDP_PASS. */
@@ -271,7 +271,7 @@ static __always_inline void flow_update(struct flow_state *st, const struct pkt_
 	st->tcp_flags |= p->tcp_flags;
 }
 
-/* Purpose: build the 10 kernel features of CLAUDE.md 5.1. Inputs: state, output vector. */
+/* Purpose: build the 10 kernel features (same order as common.KERNEL_FEATURES). Inputs: state, output vector. */
 static __always_inline void build_features(const struct flow_state *st, __s64 *x)
 {
 	__u64 span = st->last_ns - st->first_ns;

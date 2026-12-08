@@ -28,7 +28,18 @@ if [ -z "$INPUT" ]; then
   if [ "$QUICK" = 1 ]; then INPUT=tests/fixtures/sample_ddos.csv; else INPUT=Friday-WorkingHours-Afternoon-DDos.csv; fi
 fi
 
-# Files written by the privileged container are chowned to this user (CLAUDE.md 9).
+# Warn (never fail) if the host module br_netfilter makes the host firewall drop the client's requests.
+# LAB4_BRNF_PATH overrides the file for testing.
+check_br_netfilter() {
+  local f=${LAB4_BRNF_PATH:-/proc/sys/net/bridge/bridge-nf-call-iptables}
+  if [ -r "$f" ] && [ "$(cat "$f")" = 1 ]; then
+    echo "WARNING: net.bridge.bridge-nf-call-iptables=1 (br_netfilter is loaded)." >&2
+    echo "  The client's requests will time out before they reach the IDS. Run this once (needed after every reboot):" >&2
+    echo "  sudo sysctl -w net.bridge.bridge-nf-call-iptables=0" >&2
+  fi
+}
+
+# Files written by the privileged container are chowned to this user.
 LAB4_UID=$(id -u)
 LAB4_GID=$(id -g)
 export LAB4_UID LAB4_GID
@@ -38,6 +49,7 @@ if [ ! -f "$CSV" ] || head -c 24 "$CSV" | grep -q '^version https://git-lfs'; th
   echo "$CSV is missing or a git-lfs pointer; run: git lfs pull" >&2
   exit 1
 fi
+check_br_netfilter
 
 echo "== 1/9 Environment"
 [ -d .venv ] || uv venv --python 3.12 .venv
@@ -80,6 +92,7 @@ docker run --rm --privileged -e LAB4_UID -e LAB4_GID -v "$PWD/$MODELS:/lab4/mode
   python3 script/csv_kernel.py --csv /data/input.csv --name "$NAME" --model ALL
 
 echo "== 8/9 Docker stack, Task 4 check, 10 s agent run"
+check_br_netfilter
 docker compose up -d
 sleep 5
 bash docker/task4_check.sh

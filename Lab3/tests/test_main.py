@@ -1,4 +1,4 @@
-"""Tests for main.py: smoke run, logging and lazy imports (Task 3, T5.6)."""
+"""Tests for main.py: smoke run, logging and lazy imports (Task 3)."""
 from __future__ import annotations
 
 import json
@@ -57,7 +57,7 @@ def _smoke_out(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_smoke_run_metric_files(smoke_out: Path) -> None:
-    """Log, json and table files of CLAUDE.md 6 exist and metrics.json is in run order."""
+    """Log, json and table files exist and metrics.json is in run order."""
     assert (smoke_out / "run.log").exists()
     for name in METRIC_FILES:
         assert (smoke_out / "metrics" / name).exists(), name

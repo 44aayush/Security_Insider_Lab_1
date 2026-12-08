@@ -1,4 +1,4 @@
-"""T4.2: evaluation (reports, confusion matrices, timings)."""
+"""Evaluation (reports, confusion matrices, timings)."""
 from __future__ import annotations
 
 import time

@@ -1,4 +1,4 @@
-"""Tiered figure catalog and ``figures/INDEX.md`` writer (Task 3, decision D4).
+"""Tiered figure catalog and ``figures/INDEX.md`` writer (Task 3).
 
 Every figure belongs to one tier that says how many figures a report needs:
 the user picks figures from the index, and the report and the deck reuse them.

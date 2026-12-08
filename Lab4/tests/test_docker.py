@@ -94,7 +94,7 @@ def test_task4_check() -> None:
 
 
 def test_ids_interfaces() -> None:
-    """The ids container has mgmt0, ext0 and int0 with the CLAUDE.md 5.6 addresses."""
+    """The ids container has mgmt0, ext0 and int0 with the topology addresses."""
     require("ids")
     out = compose("exec", "-T", "ids", "ip", "-br", "addr").stdout
     for name, addr in IDS_ADDRS.items():
