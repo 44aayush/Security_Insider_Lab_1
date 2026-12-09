@@ -11,7 +11,7 @@ This lab builds a small "network guard" that spots a DDoS attack and blocks the 
 >
 > **How to check:** run `sysctl net.bridge.bridge-nf-call-iptables`. It should print `... = 0`. If it says `No such file or directory`, `br_netfilter` is not loaded and you need nothing.
 >
-> **It resets after a reboot**, so repeat it each time. `run.sh` now prints a warning if the setting is still 1.
+> **It resets after a reboot**, so repeat it each time. `run.sh` prints a warning if the setting is still 1.
 
 ## In plain words
 
@@ -138,7 +138,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/pytest -m "not kernel and not docker" -q
 ```
 
-You should see `models/kernel_model.json` and `outputs/metrics/` created and pytest ending with `passed`. For a quicker run add `e2e` to the exclusions: `-m "not e2e and not kernel and not docker"`. A plain `pytest` (no `-m`) now runs only the fast unit tests; the e2e, kernel and docker tests need `-m e2e`, `-m kernel` or `-m docker`.
+You should see `models/kernel_model.json` and `outputs/metrics/` created and pytest ending with `passed`. For a quicker run add `e2e` to the exclusions: `-m "not e2e and not kernel and not docker"`. A plain `pytest` (no `-m`) runs only the fast unit tests; the e2e, kernel and docker tests need `-m e2e`, `-m kernel` or `-m docker`.
 
 **Step 2. Task 1: the xdp-tools demo (needs sudo).** Install xdp-tools first (see `xdp_tools/README.md`), then run the safe sandbox demo. About 1 minute.
 
@@ -196,7 +196,7 @@ docker compose exec ids python3 script/agent.py --iface ext0 --model DT \
   --model-file tests/fixtures/always_malicious.json --timespan 30 --block-seconds 20
 ```
 
-You should see drops greater than 0 and 2 blocks in the summary (the client is blocked again after the 20 s block ends). In a second terminal you can watch the client fail and recover with `docker compose logs -f client`.
+You should see drops greater than 0 (about 57) and about 2 blocks in the summary: the first client flow is blocked, the 20-second block ends, and the next client flow is blocked again. In a second terminal you can watch the client with `docker compose logs -f client`. You should see `FAIL` lines (`wget: download timed out`) while the client is blocked and `OK` lines again after the block ends. The exact numbers differ a little from run to run.
 
 > [!NOTE]
 > Only one capture can run per interface at a time. Do not start a capture in the web UI while a command-line run is active.
@@ -321,49 +321,42 @@ Things that can go wrong here:
 
 All numbers come from the files in `outputs/` and `models/`.
 
-**Held-out test data** (33,463 flows; `outputs/metrics/comparison_test.csv`). The integer versions are the ones that run in the kernel.
+**Held-out test data** (22,818 flows; `outputs/metrics/comparison_test.csv`). The integer versions are the ones that run in the kernel.
 
 | Model | Accuracy | Precision | Recall | F1 | False alarms (FP) | Missed attacks (FN) |
 |---|---|---|---|---|---:|---:|
-| Decision Tree (depth 6), float | 0.9989 | 0.9998 | 0.9983 | 0.9991 | 4 | 32 |
-| Decision Tree, integer | 0.9989 | 0.9998 | 0.9983 | 0.9991 | 4 | 32 |
-| XGBoost (20 trees, depth 4), float | 0.9987 | 0.9994 | 0.9984 | 0.9989 | 11 | 31 |
-| XGBoost, integer | 0.9987 | 0.9994 | 0.9984 | 0.9989 | 11 | 31 |
+| Decision Tree (depth 6), float | 0.9993 | 0.9999 | 0.9992 | 0.9995 | 2 | 14 |
+| Decision Tree, integer | 0.9993 | 0.9999 | 0.9992 | 0.9995 | 2 | 14 |
+| XGBoost (20 trees, depth 4), float | 0.9993 | 0.9998 | 0.9992 | 0.9995 | 3 | 13 |
+| XGBoost, integer | 0.9993 | 0.9998 | 0.9992 | 0.9995 | 3 | 13 |
 
-How to read it: out of 33,463 flows, the Decision Tree gets 36 wrong and XGBoost 42 wrong. The integer (kernel) versions give exactly the same counts as the float versions. The tree depths were picked on separate validation data (`outputs/metrics/depth_selection.json`). The whole kernel model has 387 tree nodes (`models/kernel_model.json`).
+How to read it: out of 22,818 flows, the Decision Tree gets 16 wrong and XGBoost 16 wrong. The integer (kernel) versions give exactly the same counts as the float versions. The tree depths were picked on separate validation data (`outputs/metrics/depth_selection.json`). The whole kernel model has 381 tree nodes (`models/kernel_model.json`).
 
-**Do the versions agree?** (`outputs/metrics/parity.json`, `outputs/kernel/kernel_tests.log`). Integer and float models agree on all 33,463 test rows (0 mismatches; biggest score difference 4.5e-5). The 33 kernel tests pass, including `test_kernel_parity`, which compares the kernel with the Python integer model on 1,024 test vectors (`models/test_vectors.json`).
+**Do the versions agree?** (`outputs/metrics/parity.json`, `outputs/kernel/kernel_tests.log`). Integer and float models agree on all 22,818 test rows (0 mismatches; biggest score difference 4.0e-5). The 33 kernel tests pass, including `test_kernel_parity`, which compares the kernel with the Python integer model on 1,024 test vectors (`models/test_vectors.json`).
 
-**What the models look at** (`outputs/metrics/feature_importance.md`). Two features carry about 99 %:
-
-| Feature | Decision Tree | XGBoost |
-|---|---:|---:|
-| Fwd Packet Length Max (largest request packet) | 0.5765 | 0.7185 |
-| Total Length of Fwd Packets (total request bytes) | 0.4205 | 0.2784 |
-| All 8 other features together | about 0.003 | about 0.003 |
-
-In plain words: the models mostly judge how big the request packets are.
+**What the models look at.** Two features dominate both models: `Fwd Packet Length Max` (the largest request packet) and `Total Length of Fwd Packets` (the total request bytes). The other eight features add little. In plain words: the models mostly judge how big the request packets are. The exact weights are in `outputs/metrics/feature_importance.md`, a file that `script/train.py` writes when you run it (Step 1).
 
 **Kernel cost** (`outputs/kernel/timing.json`), average nanoseconds per packet, 100,000 repeats:
 
 | Packet type | Decision Tree | XGBoost | ALL |
 |---|---:|---:|---:|
-| Packet in the middle of a flow | 57 | 60 | 63 |
-| Packet that triggers classification | 101 | 264 | 302 |
+| Packet in the middle of a flow | 67 | 57 | 56 |
+| Packet that triggers classification | 94 | 251 | 313 |
 
-A packet of a sender the program does not track costs 7 ns. The program is 5,632 bytes as translated and 3,241 bytes after JIT compilation (`outputs/kernel/prog_sizes.json`). Timings vary by tens of nanoseconds from run to run. These kernel numbers were re-measured on 2026-12-08 after the security fixes described in this README, so they differ slightly from the submitted report (`G8.Report4.pdf`: 5,664 B / 3,263 B and the earlier timings).
+A packet of a sender the program does not track costs 9 ns. The program is 5,632 bytes as translated and 3,241 bytes after JIT compilation (`outputs/kernel/prog_sizes.json`). Timings vary by tens of nanoseconds from run to run.
 
 **Live runs on the Docker topology** (`outputs/realtime/*_summary.json`):
 
 | Run | Result |
 |---|---|
-| Normal traffic, 60 s each for DT (`20261208-113500`), XGB (`20261208-113703`) and ALL (`20261208-113905`) | 118 flows classified each, 0 Malicious, 0 drops |
-| Filter demo, always-Malicious stub model, DT, 30 s, block 20 s (`20261208-114036`) | 2 flows Malicious, 2 blocks, 61 packets dropped |
-| ALL with 60 replayed dataset flows, 120 s (`20261208-114307`) | 300 flows classified (322 classifications including re-checks at 8, 16, 32 ... packets), 29 Malicious, 29 blocks, 30 packets dropped |
+| Normal traffic, 60 s each for DT (`20261208-221909`), XGB (`20261208-222010`) and ALL (`20261208-222112`) | 118, 120 and 118 flows classified, 0 Malicious, 0 drops |
+| Filter demo, always-Malicious stub model, DT, 30 s, block 20 s (`20261208-225928`) | 2 flows Malicious, 2 blocks, 57 packets dropped (the first block ended after 20 s and the next client flow was blocked again) |
+| ALL with 60 replayed dataset flows, 120 s (`20261208-190709`, `20261208-191119`, `20261208-191330`) | 298 flows classified in each run, 30 Malicious, 30 blocks, 31, 30 and 31 packets dropped; all 30 replayed DDoS flows dropped, none of the 30 replayed benign flows (`*_ext0_ALL_replay.json`) |
+| ALL with replay, 120 s, stopped after 77 s (`20261208-230109`) | 49 flows replayed: all 26 DDoS flows dropped, all 23 benign flows passed; 26 blocks, 27 packets dropped |
 
 **Task 4 check** (`outputs/task4/task4_check.log`): ping to both web servers by name and address and a web request to each all pass (`RESULT: all checks PASSED`).
 
-**Live capture through CICFlowMeter** (`outputs/live_csv/lab4_live_*_summary.json`): 625 of 625 flows classified for DT, XGB and ALL; 0 Malicious in each; kernel and Python agree on every row (agreement 1.0). This is expected, because only normal traffic was recorded.
+**Live capture through CICFlowMeter** (`outputs/live_csv/lab4_live_*_summary.json`): run on 2026-12-08 (`outputs/live_csv/lab4_live_run.log`; the ALL run was repeated at 23:11:02): 625 of 625 flows classified for DT, XGB and ALL; 0 Malicious in each; kernel and Python agree on every row (agreement 1.0). This is expected, because only normal traffic was recorded.
 
 ## Troubleshooting
 
