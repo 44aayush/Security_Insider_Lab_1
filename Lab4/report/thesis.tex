@@ -144,7 +144,8 @@ footheight=14pt,
 \newcommand{\ssinc}[3]{\sbox{\ssbox}{\includegraphics{../SS/#1.png}}\edef\sstmp{\ifcsname sstrim@#1\endcsname\csname sstrim@#1\endcsname\else{0}{0}{0}{0}\fi}\expandafter\ssincx\sstmp{#1}{#2}{#3}}
 \sstrimset{SS_LIVE_1}{0}{0.781}{0.27}{0}% filter bar and packet list of the http filter
 \sstrimset{SS_T3_3}{0}{0.42}{0}{0.045}% controls, status line and the first rows
-\sstrimset{SS_T2_3}{0}{0.435}{0.235}{0}% command and the first four rows\sstrimset{SS_T2_5}{0}{0.2}{0.19}{0}% drop the empty prompt line
+\sstrimset{SS_T2_3}{0}{0.435}{0.235}{0}% command and the first four rows
+\sstrimset{SS_T2_5}{0}{0.2}{0.19}{0}% drop the empty prompt line
 \sstrimset{SS_K_1}{0}{0.57}{0}{0}% command and the xdp entry
 \sstrimset{SS_K_3}{0}{0.018}{0}{0}% drop the start of the next command
 \sstrimset{SS_K_4}{0}{0.13}{0.35}{0.06}% drop the start of the next command and the empty right side
