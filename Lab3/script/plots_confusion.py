@@ -21,7 +21,7 @@ CLASS_LABELS = [common.NEGATIVE_LABEL, common.POSITIVE_LABEL]
 CMAP = "Blues"
 SINGLE_SIZE = 5.5
 CELL_FONT = 14
-RATE_DECIMALS = 4                  # row-normalised rates as 0.9999 (user decision)
+RATE_DECIMALS = 4                  # row-normalised rates as 0.9999
 PANEL_TITLES = {False: "counts", True: "row-normalised rates"}  # per-model figure panels
 LIGHT_TEXT_FRACTION = 0.5          # cells darker than this share of the maximum get white text
 

@@ -8,45 +8,45 @@
  "kernel_python_agreement": 1.0,
  "counts": {
   "DT": {
-   "Normal": 97907,
-   "Malicious": 127838
+   "Normal": 97882,
+   "Malicious": 127863
   },
   "XGB": {
-   "Normal": 97876,
-   "Malicious": 127869
+   "Normal": 97868,
+   "Malicious": 127877
   },
   "final": {
-   "Normal": 97917,
-   "Malicious": 127828
+   "Normal": 97902,
+   "Malicious": 127843
   }
  },
  "metrics": {
   "DT": {
-   "tn": 97704,
-   "fp": 14,
-   "fn": 203,
-   "tp": 127824,
-   "precision": 0.999890486396846,
-   "recall": 0.9984143969631406,
-   "f1": 0.9991518965079241
+   "tn": 97692,
+   "fp": 26,
+   "fn": 190,
+   "tp": 127837,
+   "precision": 0.9997966573598305,
+   "recall": 0.9985159380443188,
+   "f1": 0.9991558872953221
   },
   "XGB": {
-   "tn": 97672,
-   "fp": 46,
-   "fn": 204,
-   "tp": 127823,
-   "precision": 0.9996402568253447,
-   "recall": 0.9984065861107423,
-   "f1": 0.9990230406102479
+   "tn": 97667,
+   "fp": 51,
+   "fn": 201,
+   "tp": 127826,
+   "precision": 0.9996011792581935,
+   "recall": 0.9984300186679372,
+   "f1": 0.9990152557208954
   },
   "final": {
-   "tn": 97704,
-   "fp": 14,
-   "fn": 213,
-   "tp": 127814,
-   "precision": 0.9998904778295835,
-   "recall": 0.9983362884391573,
-   "f1": 0.9991127787223233
+   "tn": 97695,
+   "fp": 23,
+   "fn": 207,
+   "tp": 127820,
+   "precision": 0.999820091831387,
+   "recall": 0.9983831535535473,
+   "f1": 0.9991011060304061
   }
  },
  "metrics_note": "The Friday CSV includes the training rows, so these are not held-out scores. Metrics use the CSV Label column (DDoS positive)."

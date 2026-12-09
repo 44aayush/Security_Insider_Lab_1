@@ -1,6 +1,6 @@
 """Self-contained plain-text run report for ``main.py --log-txt`` (Tasks 1-3).
 
-The file is built in order so it can be handed to an LLM for verification:
+The file is built in a fixed order so it can be checked section by section:
 header, configuration, the live run log (appended by a logging handler between
 ``start_report`` and ``finish_report``), then the preprocess summary, per-model
 details, the val/test tables, confusion matrices and the list of output files.

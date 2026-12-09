@@ -71,7 +71,7 @@ footheight=14pt,
 \setcounter{biburllcpenalty}{0}
 
 % Compact, continuous sectioning for the requested short A4 layout.
-\newcommand*{\compactchapterspace}{\par}
+\newcommand*{\compactchapterspace}{\par\Needspace*{3\baselineskip}}
 \AddtoDoHook{heading/preinit/chapter}{\compactchapterspace}
 \RedeclareSectionCommand[beforeskip=0pt,afterskip=0.45\baselineskip]{chapter}
 \RedeclareSectionCommand[beforeskip=0.75\baselineskip,afterskip=0.2\baselineskip]{section}
@@ -136,7 +136,25 @@ footheight=14pt,
 \renewcommand{\lstlistingname}{Listing}
 \captionsetup[subfigure]{font=scriptsize,skip=1pt,justification=centering}
 \newlength{\sshgt}\setlength{\sshgt}{0.3\textheight}
-\newcommand{\ssub}[3][0.49\linewidth]{\begin{subfigure}[t]{#1}\centering\includegraphics[width=\linewidth,height=\sshgt,keepaspectratio]{../SS/#2.png}\caption{#3}\label{fig:#2}\end{subfigure}}
+% Cropping: \sstrimset{name}{left}{bottom}{right}{top} gives the share of the picture cut off on each side (0 to 1).
+% Pictures without an entry are shown whole. All crop values live here, so a retaken picture needs only a change in this block.
+\newsavebox{\ssbox}
+\newcommand{\sstrimset}[5]{\expandafter\def\csname sstrim@#1\endcsname{{#2}{#3}{#4}{#5}}}
+\newcommand{\ssincx}[7]{\includegraphics[trim={#1\wd\ssbox} {#2\ht\ssbox} {#3\wd\ssbox} {#4\ht\ssbox},clip,width=#6,height=#7,keepaspectratio]{../SS/#5.png}}
+\newcommand{\ssinc}[3]{\sbox{\ssbox}{\includegraphics{../SS/#1.png}}\edef\sstmp{\ifcsname sstrim@#1\endcsname\csname sstrim@#1\endcsname\else{0}{0}{0}{0}\fi}\expandafter\ssincx\sstmp{#1}{#2}{#3}}
+\sstrimset{SS_LIVE_1}{0}{0.781}{0.27}{0}% filter bar and packet list of the http filter
+\sstrimset{SS_T3_3}{0}{0.42}{0}{0.045}% controls, status line and the first rows
+\sstrimset{SS_T2_3}{0}{0.435}{0.235}{0}% command and the first four rows
+\sstrimset{SS_T2_5}{0}{0.2}{0.19}{0}% drop the empty prompt line
+\sstrimset{SS_K_1}{0}{0.57}{0}{0}% command and the xdp entry
+\sstrimset{SS_K_3}{0}{0.018}{0}{0}% drop the start of the next command
+\sstrimset{SS_K_4}{0}{0.13}{0.35}{0.06}% drop the start of the next command and the empty right side
+\sstrimset{SS_K_5}{0}{0.03}{0}{0}% drop the start of the next command
+\sstrimset{SS_T4_1}{0}{0.5}{0}{0}% the listing appears twice in the picture, keep the first
+\sstrimset{SS_T4_2}{0}{0.01}{0}{0.512}% end of the check output
+\sstrimset{SS_T1_7_1}{0}{0.78}{0}{0}% start of the hex dump
+\sstrimset{SS_T1_9}{0}{0.58}{0}{0}% header and first two periods
+\newcommand{\ssub}[3][0.49\linewidth]{\begin{subfigure}[t]{#1}\centering\ssinc{#2}{\linewidth}{\sshgt}\caption{#3}\label{fig:#2}\end{subfigure}}
 \newcommand{\ssgrp}[3]{\begin{figure}[!htb]\centering#3\caption{#1}\label{fig:#2}\end{figure}}
 \KOMAoptions{listof=nochaptergap}
 
@@ -148,7 +166,7 @@ footheight=14pt,
 \newcommand{\ssfig}[3][\linewidth]{%
 	\begin{figure}[htb]
 		\centering
-		\IfFileExists{../SS/#2.png}{\includegraphics[width=#1,height=0.38\textheight,keepaspectratio]{../SS/#2.png}}{\fbox{\parbox{0.8\linewidth}{\centering\vspace{0.4cm}Screenshot \texttt{\detokenize{#2}}: pending\vspace{0.4cm}}}}
+		\IfFileExists{../SS/#2.png}{\ssinc{#2}{#1}{0.38\textheight}}{\fbox{\parbox{0.8\linewidth}{\centering\vspace{0.4cm}Screenshot \texttt{\detokenize{#2}}: pending\vspace{0.4cm}}}}
 		\caption{#3}\label{fig:#2}
 	\end{figure}}
 
@@ -229,7 +247,7 @@ footheight=14pt,
 	\input{chapters/introduction}
 	\input{chapters/task1_xdptools}
 	\input{chapters/task2_cycle}\FloatBarrier
-	\input{chapters/task3_ui}\FloatBarrier
+	\input{chapters/task3_ui}
 	\input{chapters/task4_docker}
 	\FloatBarrier
 	\input{chapters/discussion}

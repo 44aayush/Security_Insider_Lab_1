@@ -1,0 +1,6 @@
+{"src_ip": "172.28.1.20", "src_port": 53796, "dst_ip": "172.28.2.10", "dst_port": 80, "proto": "TCP", "timestamp": "08-12-2026 10:56:41 PM", "result": "Normal", "models": "DT: Normal", "pkts": 7}
+{"src_ip": "172.28.1.20", "src_port": 39184, "dst_ip": "172.28.2.11", "dst_port": 80, "proto": "TCP", "timestamp": "08-12-2026 10:56:41 PM", "result": "Normal", "models": "DT: Normal", "pkts": 5}
+{"src_ip": "172.28.1.20", "src_port": 53800, "dst_ip": "172.28.2.10", "dst_port": 80, "proto": "TCP", "timestamp": "08-12-2026 10:56:42 PM", "result": "Normal", "models": "DT: Normal", "pkts": 6}
+{"src_ip": "172.28.1.20", "src_port": 39196, "dst_ip": "172.28.2.11", "dst_port": 80, "proto": "TCP", "timestamp": "08-12-2026 10:56:42 PM", "result": "Normal", "models": "DT: Normal", "pkts": 6}
+{"src_ip": "172.28.1.20", "src_port": 53814, "dst_ip": "172.28.2.10", "dst_port": 80, "proto": "TCP", "timestamp": "08-12-2026 10:56:43 PM", "result": "Normal", "models": "DT: Normal", "pkts": 7}
+{"src_ip": "172.28.1.20", "src_port": 39210, "dst_ip": "172.28.2.11", "dst_port": 80, "proto": "TCP", "timestamp": "08-12-2026 10:56:43 PM", "result": "Normal", "models": "DT: Normal", "pkts": 5}
