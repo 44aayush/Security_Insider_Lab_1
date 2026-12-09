@@ -91,6 +91,6 @@ Lab 1 has no numbers to reproduce. The results are the findings in the report: w
 
 ## Read more
 
-- Report: [G8_Report1_source/thesis.pdf](G8_Report1_source/thesis.pdf)
+- Report: [G8_Report1_source/G8.Report1.pdf](G8_Report1_source/G8.Report1.pdf)
 - Slides: [Lab1_Security_Insider_Group8_edited.pptx](Lab1_Security_Insider_Group8_edited.pptx)
 - Task description: [lab-1.pdf](lab-1.pdf)
