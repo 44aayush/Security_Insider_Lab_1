@@ -71,7 +71,7 @@ footheight=14pt,
 \setcounter{biburllcpenalty}{0}
 
 % Compact, continuous sectioning for the requested short A4 layout.
-\newcommand*{\compactchapterspace}{\par\Needspace*{3\baselineskip}}
+\newcommand*{\compactchapterspace}{\FloatBarrier\par\Needspace*{3\baselineskip}}
 \AddtoDoHook{heading/preinit/chapter}{\compactchapterspace}
 \RedeclareSectionCommand[beforeskip=0pt,afterskip=0.45\baselineskip]{chapter}
 \RedeclareSectionCommand[beforeskip=0.75\baselineskip,afterskip=0.2\baselineskip]{section}

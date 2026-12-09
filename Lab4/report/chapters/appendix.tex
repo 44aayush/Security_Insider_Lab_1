@@ -3,6 +3,7 @@
 
 All commands run from \texttt{Lab4/}. The repository contains the complete step-by-step instructions; \texttt{bash run.sh} runs training, build and kernel tests in one go, \texttt{bash run.sh --quick} is the short path.
 
+\begin{minipage}{\linewidth}
 \begin{lstlisting}[style=bashsh]
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python script/train.py          # clean, kernel-feature dedup, split, depth selection, train, export, parity
@@ -17,6 +18,7 @@ docker compose exec ids python3 script/agent.py --iface ext0 --model ALL --times
 sudo bash xdp_tools/task1_demo.sh 2>&1 | tee xdp_tools/logs/task1_demo.log
 docker compose down
 \end{lstlisting}
+\end{minipage}
 
 
 The web interface opens at \texttt{http://172.28.0.2:8080} on the host. The kernel-proof screenshots (Section~\ref{sec:proof}) come from the capture 20261208-230109 (\texttt{agent.py --model ALL --timespan 120} with replay; 49 flows in its replay file); a second terminal ran \texttt{docker compose exec ids bpftool net show dev ext0}, \texttt{bpftool prog show name xdp\_ids}, and \texttt{bpftool map lookup} or \texttt{map dump pinned /sys/fs/bpf/lab4/ext0/maps/<map>} for \texttt{config}, \texttt{nodes} and \texttt{blocklist}.
