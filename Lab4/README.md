@@ -154,7 +154,7 @@ You should see 10 numbered sections and no `lab4t1` in the last list. The detail
 
 ```bash
 export LAB4_UID=$(id -u) LAB4_GID=$(id -g)     # repeat in every new terminal
-make -C xdp
+make -C xdp                                    # optional, needs clang; the Docker image builds the object anyway
 docker compose build ids
 docker run --rm --privileged -v "$PWD/models:/lab4/models:ro" lab4-ids:latest \
   python3 -m pytest tests/test_kernel.py -m kernel -q
@@ -236,7 +236,7 @@ docker compose exec ids bpftool net show dev ext0
 docker compose exec ids bpftool prog show name xdp_ids
 ```
 
-You should see an `xdp:` line for `ext0` (generic mode), and a line for `xdp_ids` with `xlated 5632B  jited 3241B`.
+You should see an `xdp:` line for `ext0` (generic mode), and a line for `xdp_ids` with numbers such as `xlated 5632B  jited 3241B` (they can differ slightly with the compiler version in the image).
 
 ```bash
 # 3. The model and settings live in kernel maps
@@ -343,7 +343,7 @@ How to read it: out of 22,818 flows, the Decision Tree gets 16 wrong and XGBoost
 | Packet in the middle of a flow | 67 | 57 | 56 |
 | Packet that triggers classification | 94 | 251 | 313 |
 
-A packet of a sender the program does not track costs 9 ns. The program is 5,632 bytes as translated and 3,241 bytes after JIT compilation (`outputs/kernel/prog_sizes.json`). Timings vary by tens of nanoseconds from run to run.
+A packet the program does not track (ARP, IPv6, ICMP, ...) costs 9 ns. The program is 5,632 bytes as translated and 3,241 bytes after JIT compilation (`outputs/kernel/prog_sizes.json`). Timings vary by tens of nanoseconds from run to run.
 
 **Live runs on the Docker topology** (`outputs/realtime/*_summary.json`):
 
