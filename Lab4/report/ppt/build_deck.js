@@ -122,8 +122,8 @@ function shot(s, file, pw, ph, crop, x, y, w, h, name) {
   return { x: ix, y: iy, w: W, h: H };
 }
 const SHOTS = [];
-function caption(s, text, x, y, w, align = "left") {
-  s.addText(text, { x, y, w, h: 0.3, fontSize: 12, italic: true, color: C.accent4, margin: 0, align, isTextBox: true });
+function caption(s, text, x, y, w, align = "left", h = 0.3) {
+  s.addText(text, { x, y, w, h, fontSize: 12, italic: true, color: C.accent4, margin: 0, align, isTextBox: true });
 }
 function stat(s, x, y, w, h, value, label, color = C.text2, fill = C.background2, vsize = 28) {
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.08, fill: { color: fill }, line: { color: fill }, objectName: "stat " + label });
@@ -176,7 +176,7 @@ function chartStyle(title, extra) {
 // ============ 1. Title ============
 {
   const meta = { speaker: A, time: "0:30",
-    notes: "Welcome. This is Lab 4 of the Security Insider Lab, group 8. In Lab 3 we detected DDoS flows in a Python process. In Lab 4 we moved the whole defense into the Linux kernel: one XDP program captures packets, computes flow features, classifies each flow and drops the traffic of a malicious source. I start with the design, Justlyn covers Task 1 and the training, I come back for the kernel checks and the live results, and Justlyn finishes with the real capture, the web interface and Docker. The three numbers on the right are the result: one XDP program, an F1 score of 0.9995 for both models on 22,818 test flows, and no benign flow dropped when we replayed dataset flows through the running program." };
+    notes: "Welcome. This is Lab 4 of the Security Insider Lab, group 8. In Lab 3 we detected DDoS flows in a Python process. In Lab 4 we moved the whole defense into the Linux kernel: one XDP program captures packets, computes flow features, classifies each flow and drops the traffic of a malicious source. Justlyn starts with Task 1, then I present the design, Justlyn covers the data and the training, I come back for the kernel checks and the live results, and Justlyn finishes with the real capture, the web interface and Docker. The three numbers on the right are the result: one XDP program, an F1 score of 0.9995 for both models on 22,818 test flows, and no benign flow dropped when we replayed dataset flows through the running program." };
   ensureSection("Introduction");
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Introduction" });
   const title = "Lab 4: DDoS Defense with eBPF/XDP";
@@ -189,9 +189,9 @@ function chartStyle(title, extra) {
   ], { placeholder: "body", paraSpaceAfter: 6 });
   s.addNotes("Speaker: " + meta.speaker + " (about " + meta.time + ").\n\n" + meta.notes);
   SLIDES.push({ title, ...meta, summary: ["Headline numbers: one XDP program; F1 0.9995 for DT and XGBoost on 22,818 test flows; in four replay captures every replayed DDoS flow was dropped and no benign flow."] });
-  stat(s, 8.9, 2.5, 3.9, 1.5, "1 XDP program", "capture, flowmeter, DT + XGBoost, filter", C.text2);
-  stat(s, 8.9, 4.15, 3.9, 1.5, "F1 0.9995", "DT and XGBoost on 22,818 test flows", C.accent6);
-  stat(s, 8.9, 5.8, 3.9, 1.5, "0 benign drops", "every replayed DDoS flow blocked", C.accent1);
+  stat(s, 8.9, 2.3, 3.9, 1.4, "1 XDP program", "capture, flowmeter, DT + XGBoost, filter", C.text2);
+  stat(s, 8.9, 3.85, 3.9, 1.4, "F1 0.9995", "DT and XGBoost on 22,818 test flows", C.accent6);
+  stat(s, 8.9, 5.4, 3.9, 1.4, "0 benign drops", "every replayed DDoS flow blocked", C.accent1);
 }
 
 // ============ 2. Best case ============
@@ -233,12 +233,12 @@ function chartStyle(title, extra) {
 // ============ 4. Task 1 xdpdump and poll ============
 {
   const s = content("Task 1", "Task 1: xdpdump shows XDP_DROP", { speaker: J, time: "1:15",
-    summary: ["xdpdump --rx-capture=entry,exit records every packet at entry and at exit with the action; exit shows XDP_DROP while the rule is active.", "xdp-filter poll -i 1000: 16 XDP_DROP packets per period, XDP_PASS slowly growing; then unload.", "xdp-filter is static: no flows, no classifier. Task 2 builds what is missing."],
-    notes: "xdpdump attaches itself to the program that already runs on the interface. With the option rx-capture entry,exit it records every packet twice: when it enters the program and when it leaves, together with the action. While the IP rule is active, the exit lines of the ping packets of size 98 and 42 bytes show DROP, and the other traffic shows PASS. The option -x prints a hex dump, and writing the pcap to standard output and piping it into tcpdump decodes the same packets as ICMP echo requests. xdp-filter poll prints the rate per action once a second. It shows 16 packets counted as XDP_DROP in every period and a slowly growing XDP_PASS count. At the end xdp-filter unload removes the program. So xdp-filter is a ready-made, static filter: an operator adds the rules, it has no notion of a flow and no classifier. Task 2 builds what is missing, a filter whose rules the kernel program writes itself from a per-flow classification." });
+    summary: ["xdpdump --rx-capture=entry,exit records every packet at entry and at exit with the action; exit shows XDP_DROP while the rule is active.", "xdp-filter poll -i 1000: XDP_DROP total 16 packets (0 pps), XDP_PASS slowly growing; then unload.", "xdp-filter is static: no flows, no classifier. Task 2 builds what is missing."],
+    notes: "xdpdump attaches itself to the program that already runs on the interface. With the option rx-capture entry,exit it records every packet twice: when it enters the program and when it leaves, together with the action. While the IP rule is active, the exit lines of the packets from 10.10.0.2 show DROP, and the other traffic shows PASS. The option -x prints a hex dump, and writing the pcap to standard output and piping it into tcpdump decodes the same packets as ICMP echo requests. xdp-filter poll prints the rate per action once a second. It shows XDP_DROP at a total of 16 packets with 0 packets per second, because the counters are totals since the load and no new packet was dropped, and a slowly growing XDP_PASS count. At the end xdp-filter unload removes the program. So xdp-filter is a ready-made, static filter: an operator adds the rules, it has no notion of a flow and no classifier. Task 2 builds what is missing, a filter whose rules the kernel program writes itself from a per-flow classification." });
   shot(s, "SS_T1_5", 1121, 882, [0.185, 0.221, 0.885, 0.46], 0.6, 1.4, 7.1, 2.3, "xdpdump entry and exit with XDP_DROP");
   caption(s, "xdpdump --rx-capture=entry,exit: the exit records of the dropped packets", 0.6, 3.85, 7.1);
-  shot(s, "SS_T1_9", 762, 678, [0, 0, 0.58, 0.19], 8.2, 1.4, 4.5, 1.4, "xdp-filter poll counters");
-  caption(s, "xdp-filter poll -i 1000: 16 XDP_DROP per period", 8.2, 3.0, 4.5);
+  shot(s, "SS_T1_9", 762, 678, [0, 0, 0.58, 0.165], 8.2, 1.4, 4.5, 1.4, "xdp-filter poll counters");
+  caption(s, "xdp-filter poll -i 1000: XDP_DROP total 16 packets (0 pps), XDP_PASS slowly growing", 8.2, 2.95, 4.5, "left", 0.5);
   box(s, 0.6, 4.5, 5.9, 2.3, "xdpdump", "Entry and exit record per packet with the action; -x prints a hex dump; -w - piped into tcpdump decodes the ICMP packets", C.background2, C.text2, true);
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.8, y: 4.5, w: 5.9, h: 2.3, rectRadius: 0.08, fill: { color: WARM }, line: { color: WARM }, objectName: "missing card" });
   s.addText("What is missing", { x: 7.0, y: 4.6, w: 5.5, h: 0.5, fontSize: 20, bold: true, color: C.accent1, fontFace: THEME.headFontFace, margin: 0, isTextBox: true });
@@ -358,9 +358,9 @@ function chartStyle(title, extra) {
   const D = [["DT, normal traffic", "60", "748", "118", "0", "0", "0"], ["XGB, normal traffic", "60", "744", "120", "0", "0", "0"], ["ALL, normal traffic", "60", "697", "118", "0", "0", "0"], ["DT, stub model, block 20 s", "30", "68", "2", "2", "57", "2"]];
   const rows = [H.map((h, i) => hcell(h, i ? "right" : "left"))].concat(D.map((r, ri) => r.map((v, i) => cell(v, i ? "right" : "left", ri === 3 ? { bold: true } : {}))));
   table(s, rows, 0.6, 1.35, 12.13, [3.7, 1.3, 1.4, 1.5, 1.5, 1.4, 1.33], 0.48);
-  shot(s, "SS_T2_3", 1695, 170, [0.455, 0.14, 1, 0.455], 0.6, 4.05, 12.13, 0.8, "Agent output with ALL on normal traffic");
-  caption(s, "ALL, normal traffic: every classified flow of the client 172.28.1.20 is Normal (DT: Normal, XGB: Normal)", 0.6, 5.0, 12.13);
-  shot(s, "SS_T2_5", 1631, 100, [0.46, 0.4, 1, 0.95], 0.6, 5.5, 12.13, 0.8, "Agent output with the stub model");
+  shot(s, "SS_T2_3", 1695, 170, [0.485, 0.14, 1, 0.455], 0.6, 4.05, 12.13, 0.8, "Agent output with ALL on normal traffic");
+  caption(s, "ALL, normal traffic: every classified flow is Normal (DT: Normal, XGB: Normal)", 0.6, 5.0, 12.13);
+  shot(s, "SS_T2_5", 1631, 100, [0.5055, 0.4, 1, 0.95], 0.6, 5.5, 12.13, 0.8, "Agent output with the stub model");
   caption(s, "Stub model, block 20 s: the two classified client flows are Malicious, 21 s apart", 0.6, 6.3, 12.13);
 }
 
@@ -397,9 +397,7 @@ function chartStyle(title, extra) {
   caption(s, "program 469 attached to ext0, generic mode", 7.3, 2.45, 5.43);
   stat(s, 7.3, 3.0, 2.65, 1.8, "78 classified", "6 malicious, 6 blocks added", C.text2, C.background2, 22);
   stat(s, 10.08, 3.0, 2.65, 1.8, "442 / 436 / 6", "packets, passed, dropped", C.accent1, C.background2, 22);
-  shot(s, "SS_K_4", 1490, 51, [0, 0.53, 0.9, 0.86], 0.6, 5.55, 12.13, 0.5, "stats map counters");
-  caption(s, "stats map counters during the capture 20261208-230109", 0.6, 6.15, 12.13);
-  s.addText("The rebuilt program xdp_ids measures 5,632 B translated and 3,241 B JIT.", { x: 0.6, y: 6.5, w: 12.13, h: 0.4, fontSize: 14, color: C.text1, margin: 0, isTextBox: true });
+  s.addText("The rebuilt program xdp_ids measures 5,632 B translated and 3,241 B JIT.", { x: 0.6, y: 5.5, w: 12.13, h: 0.4, fontSize: 14, color: C.text1, margin: 0, isTextBox: true });
 }
 
 // ============ 13. Live capture ============
@@ -444,10 +442,10 @@ function chartStyle(title, extra) {
     [cell("front"), cell("172.28.1.0/24"), cell("ids .2 (ext0), client .20")],
     [cell("back"), cell("172.28.2.0/24"), cell("ids .2 (int0), nginx .10, apache .11, pinger .30")],
   ];
-  table(s, rows, 0.6, 1.4, 6.0, [1.3, 1.8, 2.9], 0.8);
-  stat(s, 0.6, 4.9, 6.0, 1.6, "all checks PASSED", "ping by name and IP, HTTP to nginx and apache; ping below 1 ms, 0 % loss", C.accent6);
-  const r15 = shot(s, "SS_T4_2", 829, 910, [0, 0.514, 0.8, 1], 6.95, 1.35, 5.78, 4.9, "task4_check.sh output");
-  caption(s, "docker/task4_check.sh, end of the output", 6.95, r15.y + r15.h + 0.15, 5.78);
+  table(s, rows, 0.6, 1.4, 5.6, [1.2, 1.7, 2.7], 0.8);
+  stat(s, 0.6, 4.9, 5.6, 1.6, "all checks PASSED", "ping by name and IP, HTTP to nginx and apache; ping below 1 ms, 0 % loss", C.accent6);
+  const r15 = shot(s, "SS_T4_2", 829, 910, [0, 0.514, 0.995, 1], 6.5, 1.35, 6.23, 4.9, "task4_check.sh output");
+  caption(s, "docker/task4_check.sh, end of the output", 6.5, r15.y + r15.h + 0.15, 6.23);
 }
 
 // ============ 16. Conclusion ============
