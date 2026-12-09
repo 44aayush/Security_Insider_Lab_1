@@ -142,16 +142,16 @@ footheight=14pt,
 \newcommand{\sstrimset}[5]{\expandafter\def\csname sstrim@#1\endcsname{{#2}{#3}{#4}{#5}}}
 \newcommand{\ssincx}[7]{\includegraphics[trim={#1\wd\ssbox} {#2\ht\ssbox} {#3\wd\ssbox} {#4\ht\ssbox},clip,width=#6,height=#7,keepaspectratio]{../SS/#5.png}}
 \newcommand{\ssinc}[3]{\sbox{\ssbox}{\includegraphics{../SS/#1.png}}\edef\sstmp{\ifcsname sstrim@#1\endcsname\csname sstrim@#1\endcsname\else{0}{0}{0}{0}\fi}\expandafter\ssincx\sstmp{#1}{#2}{#3}}
-\sstrimset{SS_LIVE_1}{0}{0.73}{0.27}{0}% filter bar and packet list of the http filter
+\sstrimset{SS_LIVE_1}{0}{0.781}{0.27}{0}% filter bar and packet list of the http filter
 \sstrimset{SS_T3_3}{0}{0.42}{0}{0.045}% controls, status line and the first rows
-\sstrimset{SS_T2_3}{0}{0.40}{0}{0}% command and the first rows
-\sstrimset{SS_T2_5}{0}{0.2}{0}{0}% drop the empty prompt line
+\sstrimset{SS_T2_3}{0}{0.40}{0.235}{0}% command and the first rows
+\sstrimset{SS_T2_5}{0}{0.2}{0.19}{0}% drop the empty prompt line
 \sstrimset{SS_K_1}{0}{0.57}{0}{0}% command and the xdp entry
 \sstrimset{SS_K_3}{0}{0.018}{0}{0}% drop the start of the next command
-\sstrimset{SS_K_4}{0}{0.13}{0.08}{0.06}% drop the start of the next command and the empty right side
+\sstrimset{SS_K_4}{0}{0.13}{0.35}{0.06}% drop the start of the next command and the empty right side
 \sstrimset{SS_K_5}{0}{0.03}{0}{0}% drop the start of the next command
 \sstrimset{SS_T4_1}{0}{0.5}{0}{0}% the listing appears twice in the picture, keep the first
-\sstrimset{SS_T4_2}{0}{0.01}{0}{0.352}% end of the check output
+\sstrimset{SS_T4_2}{0}{0.01}{0}{0.512}% end of the check output
 \sstrimset{SS_T1_7_1}{0}{0.785}{0}{0}% start of the hex dump
 \sstrimset{SS_T1_9}{0}{0.58}{0}{0}% header and first two periods
 \newcommand{\ssub}[3][0.49\linewidth]{\begin{subfigure}[t]{#1}\centering\ssinc{#2}{\linewidth}{\sshgt}\caption{#3}\label{fig:#2}\end{subfigure}}
