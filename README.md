@@ -2,6 +2,12 @@
 
 Course: Security Insider Lab I, University of Passau, WiSe 26/27. Group G8.
 
+## Contributors
+- Aayush Kapoor
+- Justlyn Kaniyanthara Jhonson
+
+## Table of Contents
+
 | Lab | Title | Description | README | Task spec |
 |---|---|---|---|---|
 | 1 | Networking Basics, Monitoring Tools, Network Attacks and Defense, and Machine Learning | Research and Wireshark measurements, attack and defense survey | [Lab1/README.md](Lab1/README.md) | [Lab1/lab-1.pdf](Lab1/lab-1.pdf) |
